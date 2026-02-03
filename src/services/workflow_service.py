@@ -90,7 +90,7 @@ class WorkflowService:
 
         workflow = (
             GroupChatBuilder()
-            .with_agent_orchestrator(supervisor)
+            .with_orchestrator(orchestrator=lambda: supervisor)
             .participants(list(agents.values()))
             .with_termination_condition(termination_condition)
             .build()

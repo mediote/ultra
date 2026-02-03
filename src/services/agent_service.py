@@ -37,23 +37,29 @@ def load_prompt(filename: str) -> str:
 
 
 def create_chat_client() -> AzureOpenAIChatClient:
-    """Cria o cliente Azure OpenAI usando AzureCliCredential"""
+    """Cria o cliente Azure OpenAI usando API key ou AzureCliCredential como fallback"""
     if not AZURE_OPENAI_ENDPOINT:
         raise ValueError("AZURE_OPENAI_ENDPOINT não configurado no arquivo .env")
 
     # Remove barra final do endpoint se houver
     endpoint = AZURE_OPENAI_ENDPOINT.rstrip("/")
 
-    # Usa AzureCliCredential diretamente
-    credential = AzureCliCredential()
-
-    # Cria o cliente com os mesmos parâmetros do exemplo
-    return AzureOpenAIChatClient(
-        endpoint=endpoint,
-        api_version=AZURE_OPENAI_API_VERSION,
-        deployment_name=AZURE_OPENAI_DEPLOYMENT_NAME,
-        credential=credential,
-    )
+    # Usa API key se disponível, caso contrário usa AzureCliCredential
+    if AZURE_OPENAI_API_KEY:
+        return AzureOpenAIChatClient(
+            endpoint=endpoint,
+            api_version=AZURE_OPENAI_API_VERSION,
+            deployment_name=AZURE_OPENAI_DEPLOYMENT_NAME,
+            api_key=AZURE_OPENAI_API_KEY,
+        )
+    else:
+        credential = AzureCliCredential()
+        return AzureOpenAIChatClient(
+            endpoint=endpoint,
+            api_version=AZURE_OPENAI_API_VERSION,
+            deployment_name=AZURE_OPENAI_DEPLOYMENT_NAME,
+            credential=credential,
+        )
 
 
 def create_supervisor_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:

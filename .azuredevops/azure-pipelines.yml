@@ -1,170 +1,129 @@
-# Pipeline de CI/CD para Azure Container App
-# Faz build da imagem Docker, push para ACR e deploy no Container App
-
 trigger:
-  branches:
-    include:
-      - dev
-      - main
-  paths:
-    exclude:
-      - README.md
-      - '*.md'
-
-pr:
   branches:
     include:
       - dev
       - main
 
 variables:
-  # Nome da imagem Docker
-  imageRepository: 'utg-hubdemandas-agent'
-  containerRegistry: '$(ACR_NAME).azurecr.io'
-  dockerfilePath: '$(Build.SourcesDirectory)/Dockerfile'
-  tag: '$(Build.BuildId)'
-  
-  # Azure Container App
-  resourceGroup: '$(RESOURCE_GROUP_NAME)'
-  containerAppName: '$(CONTAINER_APP_NAME)'
-  location: '$(LOCATION)' # Ex: brazilsouth
-  
-  # Azure OpenAI
-  openaiEndpoint: '$(AZURE_OPENAI_ENDPOINT)'
-  openaiDeploymentName: '$(AZURE_OPENAI_DEPLOYMENT_NAME)'
-  
-  # VM Image
-  vmImageName: 'ubuntu-latest'
+  - group: dev
 
 stages:
-- stage: Build
-  displayName: 'Build e Push da Imagem Docker'
-  jobs:
-  - job: Build
-    displayName: 'Build Docker Image'
-    pool:
-      vmImage: $(vmImageName)
-    steps:
-    - task: Docker@2
-      displayName: 'Build da imagem Docker'
-      inputs:
-        command: build
-        repository: $(imageRepository)
-        dockerfile: $(dockerfilePath)
-        containerRegistry: $(ACR_SERVICE_CONNECTION)
-        tags: |
-          $(tag)
-          latest
+  - stage: Build
+    jobs:
+      - job: BuildImage
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - checkout: self
 
-- stage: Deploy
-  displayName: 'Deploy para Azure Container App'
-  dependsOn: Build
-  condition: succeeded()
-  jobs:
-  - deployment: Deploy
-    displayName: 'Deploy Container App'
-    pool:
-      vmImage: $(vmImageName)
-    environment: 'production'
-    strategy:
-      runOnce:
-        deploy:
-          steps:
           - task: AzureCLI@2
-            displayName: 'Login no Azure'
+            displayName: "Add Agent IP to ACR and Push Docker Image"
             inputs:
-              azureSubscription: $(AZURE_SERVICE_CONNECTION)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
               inlineScript: |
-                echo "Verificando login no Azure..."
-                az account show
-                
+                set -e
+
+                echo "Detecting agent public IP..."
+                AGENT_IP=$(curl -s https://api64.ipify.org)
+                echo "Detected IP: $AGENT_IP"
+
+                echo "Adding IP to ACR firewall..."
+                az acr network-rule add --name $(ACR_NAME) --ip-address $AGENT_IP
+
+                echo "Waiting 60 seconds for ACR firewall rule to propagate..."
+                sleep 60
+
+                echo "Confirming rule exists..."
+                az acr network-rule list --name $(ACR_NAME) --output table
+
+                echo "Logging into ACR..."
+                docker login $(ACR_NAME).azurecr.io \
+                  -u "$(ACR_USERNAME)" \
+                  -p "$(ACR_PASSWORD)"
+
+                echo "Building Docker image..."
+                docker build -t $(ACR_NAME).azurecr.io/$(ACR_IMAGE_REPOSITORY):$(Build.BuildId) .
+
+                echo "Pushing Docker image to ACR..."
+                docker push $(ACR_NAME).azurecr.io/$(ACR_IMAGE_REPOSITORY):$(Build.BuildId)
+
+                echo "Removing agent IP from ACR firewall..."
+                az acr network-rule remove --name $(ACR_NAME) --ip-address $AGENT_IP
+
           - task: AzureCLI@2
-            displayName: 'Verificar Resource Group'
+            displayName: "Ensure Agent IP Removal (Failsafe)"
+            condition: always()
             inputs:
-              azureSubscription: $(AZURE_SERVICE_CONNECTION)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
               inlineScript: |
-                echo "Verificando se o Resource Group existe: $(RESOURCE_GROUP_NAME)"
-                if ! az group show --name $(RESOURCE_GROUP_NAME) &>/dev/null; then
-                  echo "ERRO: Resource Group '$(RESOURCE_GROUP_NAME)' não encontrado!"
-                  echo "Por favor, crie o Resource Group no Azure antes de executar a pipeline."
-                  exit 1
-                else
-                  echo "Resource Group encontrado: $(RESOURCE_GROUP_NAME)"
-                  LOCATION=$(az group show --name $(RESOURCE_GROUP_NAME) --query location -o tsv)
-                  echo "Location do Resource Group: $LOCATION"
-                fi
-                
+                AGENT_IP=$(curl -s https://api64.ipify.org)
+                echo "Cleaning up agent IP from ACR (failsafe): $AGENT_IP"
+                az acr network-rule remove --name $(ACR_NAME) --ip-address $AGENT_IP || true
+
+  - stage: Deploy
+    dependsOn: Build
+    jobs:
+      - job: DeployContainerApp
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - checkout: none
+
           - task: AzureCLI@2
-            displayName: 'Verificar/Criar ACR'
+            displayName: "Enable trusted Azure services on ACR"
             inputs:
-              azureSubscription: $(AZURE_SERVICE_CONNECTION)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
               inlineScript: |
-                echo "Verificando se o ACR existe: $(ACR_NAME)"
-                if ! az acr show --name $(ACR_NAME) --resource-group $(RESOURCE_GROUP_NAME) &>/dev/null; then
-                  echo "ACR não encontrado. Será criado pelo Bicep."
-                  CREATE_ACR="true"
-                else
-                  echo "ACR já existe."
-                  CREATE_ACR="false"
-                fi
-                echo "##vso[task.setvariable variable=CREATE_ACR]$CREATE_ACR"
-                
+                echo "Enabling access to ACR for trusted Azure services..."
+                az acr update --name $(ACR_NAME) --default-action Allow
+
           - task: AzureCLI@2
-            displayName: 'Deploy usando Bicep'
+            displayName: "Update Container App with New Image"
             inputs:
-              azureSubscription: $(AZURE_SERVICE_CONNECTION)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
               inlineScript: |
-                echo "Fazendo deploy do Container App..."
-                echo "Imagem: $(containerRegistry)/$(imageRepository):$(tag)"
-                
-                # Verificar se precisa criar o ACR
-                if [ "$CREATE_ACR" == "true" ]; then
-                  echo "Criando ACR e Container App..."
-                  az deployment group create \
-                    --resource-group $(RESOURCE_GROUP_NAME) \
-                    --template-file deploy/azure-container-app.bicep \
-                    --parameters \
-                      resourceName=$(CONTAINER_APP_NAME) \
-                      location=$(LOCATION) \
-                      containerImage=$(containerRegistry)/$(imageRepository):$(tag) \
-                      containerPort=8000 \
-                      openaiEndpoint=$(AZURE_OPENAI_ENDPOINT) \
-                      openaiDeploymentName=$(AZURE_OPENAI_DEPLOYMENT_NAME) \
-                      openaiApiVersion=$(AZURE_OPENAI_API_VERSION) \
-                      acrName=$(ACR_NAME)
-                else
-                  echo "Criando apenas Container App (ACR já existe)..."
-                  az deployment group create \
-                    --resource-group $(RESOURCE_GROUP_NAME) \
-                    --template-file deploy/azure-container-app.bicep \
-                    --parameters \
-                      resourceName=$(CONTAINER_APP_NAME) \
-                      location=$(LOCATION) \
-                      containerImage=$(containerRegistry)/$(imageRepository):$(tag) \
-                      containerPort=8000 \
-                      openaiEndpoint=$(AZURE_OPENAI_ENDPOINT) \
-                      openaiDeploymentName=$(AZURE_OPENAI_DEPLOYMENT_NAME) \
-                      openaiApiVersion=$(AZURE_OPENAI_API_VERSION)
-                fi
-                
-                echo "Deploy concluído com sucesso!"
-                
+                echo "Updating Container App with new image..."
+                az containerapp update \
+                  --name $(CONTAINER_APP_NAME) \
+                  --resource-group $(RESOURCE_GROUP_NAME) \
+                  --image $(ACR_NAME).azurecr.io/$(ACR_IMAGE_REPOSITORY):$(Build.BuildId)
+
           - task: AzureCLI@2
-            displayName: 'Configurar permissão ACR para Managed Identity'
+            displayName: "Set Container App Environment Variables"
             inputs:
-              azureSubscription: $(AZURE_SERVICE_CONNECTION)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: bash
+              scriptLocation: inlineScript
               inlineScript: |
-                echo "Configurando permissão do Container App para acessar o ACR..."
+                echo "Setting environment variables with safe quoting..."
+
+                az containerapp update \
+                  --name $(CONTAINER_APP_NAME) \
+                  --resource-group $(RESOURCE_GROUP_NAME) \
+                  --set-env-vars \
+                    "AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT)" \
+                    "AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
+                    "AZURE_OPENAI_API_VERSION=$(AZURE_OPENAI_API_VERSION)" \
+                    "AZURE_OPENAI_API_KEY=$(AZURE_OPENAI_API_KEY)" \
+                    "API_HOST=0.0.0.0" \
+                    "API_PORT=8000"
+
+          - task: AzureCLI@2
+            displayName: "Configure ACR Access for Container App"
+            inputs:
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
+              inlineScript: |
+                echo "Configurando acesso do Container App ao ACR..."
                 
                 # Obter o ID da Managed Identity do Container App
                 IDENTITY=$(az containerapp show \
@@ -174,8 +133,17 @@ stages:
                   --output tsv)
                 
                 if [ -z "$IDENTITY" ]; then
-                  echo "ERRO: Managed Identity não encontrada no Container App"
-                  exit 1
+                  echo "Criando Managed Identity para o Container App..."
+                  az containerapp identity assign \
+                    --name $(CONTAINER_APP_NAME) \
+                    --resource-group $(RESOURCE_GROUP_NAME) \
+                    --system-assigned
+                  
+                  IDENTITY=$(az containerapp show \
+                    --name $(CONTAINER_APP_NAME) \
+                    --resource-group $(RESOURCE_GROUP_NAME) \
+                    --query identity.principalId \
+                    --output tsv)
                 fi
                 
                 echo "Concedendo permissão AcrPull para a Managed Identity..."
@@ -205,16 +173,16 @@ stages:
                 az containerapp registry set \
                   --name $(CONTAINER_APP_NAME) \
                   --resource-group $(RESOURCE_GROUP_NAME) \
-                  --server $(containerRegistry) \
+                  --server $(ACR_NAME).azurecr.io \
                   --identity system \
                   || echo "Registry já configurado ou erro ao configurar"
-                
+
           - task: AzureCLI@2
-            displayName: 'Obter URL do Container App'
+            displayName: "Obter URL do Container App"
             inputs:
-              azureSubscription: $(AZURE_SERVICE_CONNECTION)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
               inlineScript: |
                 echo "Obtendo URL do Container App..."
                 URL=$(az containerapp show \
@@ -225,13 +193,13 @@ stages:
                 
                 echo "##vso[task.setvariable variable=ContainerAppUrl]$URL"
                 echo "Container App URL: $URL"
-                
+
           - task: AzureCLI@2
-            displayName: 'Verificar Health Check'
+            displayName: "Verificar Health Check"
             inputs:
-              azureSubscription: $(AZURE_SERVICE_CONNECTION)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
               inlineScript: |
                 echo "Aguardando Container App ficar pronto..."
                 sleep 30

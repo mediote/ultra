@@ -11,6 +11,7 @@ from azure.search.documents.models import VectorizedQuery
 from openai import AzureOpenAI
 
 from src.config import (
+    AZURE_OPENAI_API_KEY,
     AZURE_OPENAI_API_VERSION,
     AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME,
     AZURE_OPENAI_ENDPOINT,
@@ -34,12 +35,20 @@ def _get_embedding(text: str) -> List[float]:
         if not AZURE_OPENAI_ENDPOINT:
             raise ValueError("AZURE_OPENAI_ENDPOINT não configurado")
 
-        credential = AzureCliCredential()
-        client = AzureOpenAI(
-            azure_endpoint=AZURE_OPENAI_ENDPOINT.rstrip("/"),
-            api_version=AZURE_OPENAI_API_VERSION,
-            credential=credential,
-        )
+        # Usa API key se disponível, caso contrário usa AzureCliCredential
+        if AZURE_OPENAI_API_KEY:
+            client = AzureOpenAI(
+                azure_endpoint=AZURE_OPENAI_ENDPOINT.rstrip("/"),
+                api_version=AZURE_OPENAI_API_VERSION,
+                api_key=AZURE_OPENAI_API_KEY,
+            )
+        else:
+            credential = AzureCliCredential()
+            client = AzureOpenAI(
+                azure_endpoint=AZURE_OPENAI_ENDPOINT.rstrip("/"),
+                api_version=AZURE_OPENAI_API_VERSION,
+                credential=credential,
+            )
 
         # Usa o deployment de embedding configurado
         embedding_model = AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME
