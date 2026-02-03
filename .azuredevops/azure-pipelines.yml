@@ -23,8 +23,7 @@ stages:
           - task: AzureCLI@2
             displayName: "Add Agent IP to ACR and Push Docker Image"
             inputs:
-              # Service Connection apenas para operações do ACR (firewall rules)
-              azureSubscription: "$(ACR_SERVICE_CONNECTION)"
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
@@ -61,8 +60,7 @@ stages:
             displayName: "Ensure Agent IP Removal (Failsafe)"
             condition: always()
             inputs:
-              # Service Connection apenas para operações do ACR (firewall rules)
-              azureSubscription: "$(ACR_SERVICE_CONNECTION)"
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
@@ -82,8 +80,7 @@ stages:
           - task: AzureCLI@2
             displayName: "Enable trusted Azure services on ACR"
             inputs:
-              # Service Connection apenas para operações do ACR
-              azureSubscription: "$(ACR_SERVICE_CONNECTION)"
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
@@ -93,8 +90,7 @@ stages:
           - task: AzureCLI@2
             displayName: "Update Container App with New Image"
             inputs:
-              # Service Connection apenas para ACR - Container App usa outra SVC ou Managed Identity
-              azureSubscription: "$(ACR_SERVICE_CONNECTION)"
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
@@ -107,8 +103,7 @@ stages:
           - task: AzureCLI@2
             displayName: "Set Container App Environment Variables"
             inputs:
-              # Service Connection apenas para ACR - Container App usa outra SVC ou Managed Identity
-              azureSubscription: "$(ACR_SERVICE_CONNECTION)"
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: bash
               scriptLocation: inlineScript
               inlineScript: |
@@ -128,8 +123,7 @@ stages:
           - task: AzureCLI@2
             displayName: "Configure ACR Access for Container App"
             inputs:
-              # Service Connection apenas para ACR - Container App usa outra SVC ou Managed Identity
-              azureSubscription: "$(ACR_SERVICE_CONNECTION)"
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
@@ -190,8 +184,7 @@ stages:
           - task: AzureCLI@2
             displayName: "Obter URL do Container App"
             inputs:
-              # Service Connection apenas para ACR - Container App usa outra SVC ou Managed Identity
-              azureSubscription: "$(ACR_SERVICE_CONNECTION)"
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
@@ -208,8 +201,7 @@ stages:
           - task: AzureCLI@2
             displayName: "Verificar Health Check"
             inputs:
-              # Service Connection apenas para ACR - Container App usa outra SVC ou Managed Identity
-              azureSubscription: "$(ACR_SERVICE_CONNECTION)"
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
