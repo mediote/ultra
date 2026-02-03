@@ -3,6 +3,11 @@ trigger:
     include:
       - dev
       - main
+  # Dispara apenas quando PRs são mergeadas (não em PRs abertas)
+  # PRs abertas não disparam a pipeline
+
+# Não dispara em PRs - apenas quando mergeadas
+pr: none
 
 variables:
   - group: sandbox
