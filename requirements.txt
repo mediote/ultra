@@ -1,0 +1,11 @@
+azure-identity
+azure-ai-projects
+azure-monitor-opentelemetry
+azure-search-documents
+openai
+pydantic
+agent-framework
+python-dotenv
+fastapi
+uvicorn[standard]
+opentelemetry-exporter-otlp-proto-grpc
