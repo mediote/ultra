@@ -5,7 +5,7 @@ trigger:
       - main
 
 variables:
-  - group: dev
+  - group: sandbox
 
 stages:
   - stage: Build
