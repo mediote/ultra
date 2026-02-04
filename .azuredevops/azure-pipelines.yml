@@ -36,23 +36,11 @@ stages:
                 echo "Adding IP to ACR firewall..."
                 az acr network-rule add --name $(ACR_NAME) --ip-address $AGENT_IP
 
-                echo "Waiting 60 seconds for ACR firewall rule to propagate..."
-                sleep 60
+                echo "Waiting 20 seconds for ACR firewall rule to propagate..."
+                sleep 20
 
                 echo "Confirming rule exists..."
                 az acr network-rule list --name $(ACR_NAME) --output table
-
-                echo "Verifying DNS resolution for ACR..."
-                ACR_FQDN="$(ACR_NAME).azurecr.io"
-                for i in {1..5}; do
-                  if nslookup $ACR_FQDN > /dev/null 2>&1; then
-                    echo "DNS resolution successful for $ACR_FQDN"
-                    break
-                  else
-                    echo "DNS resolution attempt $i failed, retrying in 10 seconds..."
-                    sleep 10
-                  fi
-                done
 
                 echo "Logging into ACR using Azure CLI..."
                 az acr login --name $(ACR_NAME)
