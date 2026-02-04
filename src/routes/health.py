@@ -3,7 +3,8 @@ Rotas de health check
 """
 
 from fastapi import APIRouter
-from src.models.schemas import HealthResponse
+
+from src.schemas.schemas import HealthResponse
 
 router = APIRouter(prefix="/health", tags=["health"])
 

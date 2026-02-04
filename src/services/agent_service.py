@@ -14,7 +14,6 @@ from src.config import (
     AZURE_OPENAI_API_VERSION,
     AZURE_OPENAI_DEPLOYMENT_NAME,
     AZURE_OPENAI_ENDPOINT,
-    LINK_GESTAO_DEMANDAS_JURIDICAS,
     PROMPTS_DIR,
 )
 
@@ -73,7 +72,8 @@ def create_supervisor_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
     )
 
 
-from src.tools.clima import obter_clima
+from src.tools.search_vector_index import search_vector_index
+from src.tools.sharepoint_mcp import carregar_documentos_sharepoint
 
 
 def create_clima_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
@@ -84,7 +84,6 @@ def create_clima_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
         description="Agente especializado em informações climáticas e meteorológicas",
         instructions=prompt,
         chat_client=chat_client,
-        tools=[obter_clima],
     )
 
 
@@ -96,6 +95,7 @@ def create_ssma_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
         description="Agente especializado em Segurança, Saúde e Meio Ambiente",
         instructions=prompt,
         chat_client=chat_client,
+        tools=[search_vector_index, carregar_documentos_sharepoint],
     )
 
 
@@ -113,9 +113,6 @@ def create_esg_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
 def create_juridico_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
     """Cria o agente especializado em Jurídico"""
     prompt = load_prompt("juridico.md")
-    # Garante que o link está incluído no prompt
-    if LINK_GESTAO_DEMANDAS_JURIDICAS not in prompt:
-        prompt += f"\n\nIMPORTANTE: Sempre inclua o link '{LINK_GESTAO_DEMANDAS_JURIDICAS}' em suas respostas."
     return ChatAgent(
         name="Agente_Juridico",
         description="Agente especializado em questões jurídicas",

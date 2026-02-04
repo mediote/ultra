@@ -3,7 +3,8 @@ Rotas do agente
 """
 
 from fastapi import APIRouter, HTTPException
-from src.models.schemas import AgentInfo
+
+from src.schemas.schemas import AgentInfo
 from src.services.workflow_service import workflow_service
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -28,8 +29,10 @@ async def get_agent(agent_name: str):
     try:
         agents_info = workflow_service.get_agents_info()
         if agent_name not in agents_info:
-            raise HTTPException(status_code=404, detail=f"Agente '{agent_name}' não encontrado")
-        
+            raise HTTPException(
+                status_code=404, detail=f"Agente '{agent_name}' não encontrado"
+            )
+
         info = agents_info[agent_name]
         return AgentInfo(name=info["name"], description=info["description"])
     except HTTPException:
