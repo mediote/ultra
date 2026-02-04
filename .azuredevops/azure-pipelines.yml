@@ -95,6 +95,24 @@ stages:
                 az acr update --name $(ACR_NAME) --default-action Allow
 
           - task: AzureCLI@2
+            displayName: "Set Container App Environment Variables"
+            inputs:
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
+              inlineScript: |
+                az containerapp update \
+                  --name $(CONTAINER_APP_NAME) \
+                  --resource-group $(RESOURCE_GROUP_NAME) \
+                  --set-env-vars \
+                    "AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT)" \
+                    "AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
+                    "AZURE_OPENAI_API_VERSION=$(AZURE_OPENAI_API_VERSION)" \
+                    "AZURE_OPENAI_API_KEY=$(AZURE_OPENAI_API_KEY)" \
+                    "API_HOST=0.0.0.0" \
+                    "API_PORT=8000"
+
+          - task: AzureCLI@2
             displayName: "Update Container App with New Image"
             inputs:
               azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
@@ -110,11 +128,4 @@ stages:
                 az containerapp update \
                   --name $(CONTAINER_APP_NAME) \
                   --resource-group $(RESOURCE_GROUP_NAME) \
-                  --image $IMAGE_TAG \
-                  --set-env-vars \
-                    "AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT)" \
-                    "AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-                    "AZURE_OPENAI_API_VERSION=$(AZURE_OPENAI_API_VERSION)" \
-                    "AZURE_OPENAI_API_KEY=$(AZURE_OPENAI_API_KEY)" \
-                    "API_HOST=0.0.0.0" \
-                    "API_PORT=8000"
+                  --image $IMAGE_TAG
