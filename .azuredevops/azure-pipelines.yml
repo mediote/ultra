@@ -77,46 +77,6 @@ stages:
                 az acr update --name $(ACR_NAME) --default-action Allow
 
           - task: AzureCLI@2
-            displayName: "Create or Verify Container App"
-            inputs:
-              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-              scriptType: "bash"
-              scriptLocation: "inlineScript"
-              inlineScript: |
-                if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
-                  IMAGE_TAG="$(ACR_SERVER_URL):$(Build.BuildId)"
-                else
-                  IMAGE_TAG="$(ACR_SERVER_URL)/utg-hubdemandas-agent:$(Build.BuildId)"
-                fi
-                
-                # Verificar se o Container App existe
-                if az containerapp show --name $(CONTAINER_APP_NAME) --resource-group $(RESOURCE_GROUP_NAME) &>/dev/null; then
-                  echo "Container App already exists"
-                else
-                  echo "Creating Container App..."
-                  az containerapp create \
-                    --name $(CONTAINER_APP_NAME) \
-                    --resource-group $(RESOURCE_GROUP_NAME) \
-                    --environment $(CONTAINER_APP_ENVIRONMENT) \
-                    --image $IMAGE_TAG \
-                    --target-port 8000 \
-                    --ingress external \
-                    --registry-server $(ACR_NAME).azurecr.io \
-                    --registry-identity system \
-                    --cpu 1.0 \
-                    --memory 2.0Gi \
-                    --min-replicas 1 \
-                    --max-replicas 3 \
-                    --env-vars \
-                      "AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT)" \
-                      "AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-                      "AZURE_OPENAI_API_VERSION=$(AZURE_OPENAI_API_VERSION)" \
-                      "AZURE_OPENAI_API_KEY=$(AZURE_OPENAI_API_KEY)" \
-                      "API_HOST=0.0.0.0" \
-                      "API_PORT=8000"
-                fi
-
-          - task: AzureCLI@2
             displayName: "Configure Container App Identity"
             inputs:
               azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
