@@ -21,41 +21,36 @@ stages:
           - checkout: self
 
           - task: AzureCLI@2
-            displayName: "Add Agent IP to ACR and Push Docker Image"
+            displayName: "Configure ACR Firewall"
             inputs:
               azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
-                set -e
-
-                echo "Detecting agent public IP..."
                 AGENT_IP=$(curl -s https://api64.ipify.org)
-                echo "Detected IP: $AGENT_IP"
-
-                echo "Adding IP to ACR firewall..."
                 az acr network-rule add --name $(ACR_NAME) --ip-address $AGENT_IP
-
-                echo "Waiting 20 seconds for ACR firewall rule to propagate..."
                 sleep 20
 
-                echo "Confirming rule exists..."
-                az acr network-rule list --name $(ACR_NAME) --output table
-
-                echo "Logging into ACR using Azure CLI..."
+          - task: AzureCLI@2
+            displayName: "Build and Push Docker Image"
+            inputs:
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
+              inlineScript: |
                 az acr login --name $(ACR_NAME)
-
-                echo "Building Docker image..."
-                docker build -t $(ACR_SERVER_URL):$(Build.BuildId) .
-
-                echo "Pushing Docker image to ACR..."
-                docker push $(ACR_SERVER_URL):$(Build.BuildId)
-
-                echo "Removing agent IP from ACR firewall..."
-                az acr network-rule remove --name $(ACR_NAME) --ip-address $AGENT_IP
+                
+                if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
+                  IMAGE_TAG="$(ACR_SERVER_URL):$(Build.BuildId)"
+                else
+                  IMAGE_TAG="$(ACR_SERVER_URL)/utg-hubdemandas-agent:$(Build.BuildId)"
+                fi
+                
+                docker build -t $IMAGE_TAG .
+                docker push $IMAGE_TAG
 
           - task: AzureCLI@2
-            displayName: "Ensure Agent IP Removal (Failsafe)"
+            displayName: "Cleanup ACR Firewall"
             condition: always()
             inputs:
               azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
@@ -63,7 +58,6 @@ stages:
               scriptLocation: "inlineScript"
               inlineScript: |
                 AGENT_IP=$(curl -s https://api64.ipify.org)
-                echo "Cleaning up agent IP from ACR (failsafe): $AGENT_IP"
                 az acr network-rule remove --name $(ACR_NAME) --ip-address $AGENT_IP || true
 
   - stage: Deploy
@@ -73,43 +67,81 @@ stages:
         pool:
           vmImage: 'ubuntu-latest'
         steps:
-          - checkout: none
-
           - task: AzureCLI@2
-            displayName: "Enable trusted Azure services on ACR"
+            displayName: "Enable ACR Trusted Services"
             inputs:
               azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
-                echo "Enabling access to ACR for trusted Azure services..."
                 az acr update --name $(ACR_NAME) --default-action Allow
 
           - task: AzureCLI@2
-            displayName: "Update Container App with New Image"
+            displayName: "Configure Container App Identity"
             inputs:
               azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
-                echo "Updating Container App with new image..."
-                az containerapp update \
+                IDENTITY=$(az containerapp show \
                   --name $(CONTAINER_APP_NAME) \
                   --resource-group $(RESOURCE_GROUP_NAME) \
-                  --image $(ACR_SERVER_URL):$(Build.BuildId)
+                  --query identity.principalId \
+                  --output tsv)
+                
+                if [ -z "$IDENTITY" ]; then
+                  az containerapp identity assign \
+                    --name $(CONTAINER_APP_NAME) \
+                    --resource-group $(RESOURCE_GROUP_NAME) \
+                    --system-assigned
+                fi
 
           - task: AzureCLI@2
-            displayName: "Set Container App Environment Variables"
+            displayName: "Grant ACR Access"
             inputs:
               azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-              scriptType: bash
-              scriptLocation: inlineScript
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
               inlineScript: |
-                echo "Setting environment variables with safe quoting..."
+                IDENTITY=$(az containerapp show \
+                  --name $(CONTAINER_APP_NAME) \
+                  --resource-group $(RESOURCE_GROUP_NAME) \
+                  --query identity.principalId \
+                  --output tsv)
+                
+                SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+                ACR_RESOURCE_ID="/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/$(RESOURCE_GROUP_NAME)/providers/Microsoft.ContainerRegistry/registries/$(ACR_NAME)"
+                
+                az role assignment create \
+                  --assignee "$IDENTITY" \
+                  --role AcrPull \
+                  --scope "$ACR_RESOURCE_ID" \
+                  || echo "Role assignment already exists"
+                
+                az containerapp registry set \
+                  --name $(CONTAINER_APP_NAME) \
+                  --resource-group $(RESOURCE_GROUP_NAME) \
+                  --server $(ACR_NAME).azurecr.io \
+                  --identity system \
+                  || echo "Registry already configured"
 
+          - task: AzureCLI@2
+            displayName: "Update Container App"
+            inputs:
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
+              inlineScript: |
+                if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
+                  IMAGE_TAG="$(ACR_SERVER_URL):$(Build.BuildId)"
+                else
+                  IMAGE_TAG="$(ACR_SERVER_URL)/utg-hubdemandas-agent:$(Build.BuildId)"
+                fi
+                
                 az containerapp update \
                   --name $(CONTAINER_APP_NAME) \
                   --resource-group $(RESOURCE_GROUP_NAME) \
+                  --image $IMAGE_TAG \
                   --set-env-vars \
                     "AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT)" \
                     "AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
@@ -119,98 +151,16 @@ stages:
                     "API_PORT=8000"
 
           - task: AzureCLI@2
-            displayName: "Configure ACR Access for Container App"
+            displayName: "Health Check"
             inputs:
               azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "bash"
               scriptLocation: "inlineScript"
               inlineScript: |
-                echo "Configurando acesso do Container App ao ACR..."
-                
-                # Obter o ID da Managed Identity do Container App
-                IDENTITY=$(az containerapp show \
-                  --name $(CONTAINER_APP_NAME) \
-                  --resource-group $(RESOURCE_GROUP_NAME) \
-                  --query identity.principalId \
-                  --output tsv)
-                
-                if [ -z "$IDENTITY" ]; then
-                  echo "Criando Managed Identity para o Container App..."
-                  az containerapp identity assign \
-                    --name $(CONTAINER_APP_NAME) \
-                    --resource-group $(RESOURCE_GROUP_NAME) \
-                    --system-assigned
-                  
-                  IDENTITY=$(az containerapp show \
-                    --name $(CONTAINER_APP_NAME) \
-                    --resource-group $(RESOURCE_GROUP_NAME) \
-                    --query identity.principalId \
-                    --output tsv)
-                fi
-                
-                echo "Concedendo permissão AcrPull para a Managed Identity..."
-                SUBSCRIPTION_ID=$(az account show --query id -o tsv)
-                ACR_RESOURCE_ID="/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/$(RESOURCE_GROUP_NAME)/providers/Microsoft.ContainerRegistry/registries/$(ACR_NAME)"
-                
-                # Verificar se a permissão já existe
-                EXISTING=$(az role assignment list \
-                  --assignee "$IDENTITY" \
-                  --role AcrPull \
-                  --scope "$ACR_RESOURCE_ID" \
-                  --query "[].id" \
-                  --output tsv)
-                
-                if [ -z "$EXISTING" ]; then
-                  echo "Criando role assignment..."
-                  az role assignment create \
-                    --assignee "$IDENTITY" \
-                    --role AcrPull \
-                    --scope "$ACR_RESOURCE_ID"
-                  echo "Permissão concedida com sucesso!"
-                else
-                  echo "Permissão já existe"
-                fi
-                
-                echo "Configurando registry no Container App..."
-                az containerapp registry set \
-                  --name $(CONTAINER_APP_NAME) \
-                  --resource-group $(RESOURCE_GROUP_NAME) \
-                  --server $(ACR_NAME).azurecr.io \
-                  --identity system \
-                  || echo "Registry já configurado ou erro ao configurar"
-
-          - task: AzureCLI@2
-            displayName: "Obter URL do Container App"
-            inputs:
-              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-              scriptType: "bash"
-              scriptLocation: "inlineScript"
-              inlineScript: |
-                echo "Obtendo URL do Container App..."
-                URL=$(az containerapp show \
-                  --name $(CONTAINER_APP_NAME) \
-                  --resource-group $(RESOURCE_GROUP_NAME) \
-                  --query properties.configuration.ingress.fqdn \
-                  --output tsv)
-                
-                echo "##vso[task.setvariable variable=ContainerAppUrl]$URL"
-                echo "Container App URL: $URL"
-
-          - task: AzureCLI@2
-            displayName: "Verificar Health Check"
-            inputs:
-              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-              scriptType: "bash"
-              scriptLocation: "inlineScript"
-              inlineScript: |
-                echo "Aguardando Container App ficar pronto..."
                 sleep 30
-                
                 URL=$(az containerapp show \
                   --name $(CONTAINER_APP_NAME) \
                   --resource-group $(RESOURCE_GROUP_NAME) \
                   --query properties.configuration.ingress.fqdn \
                   --output tsv)
-                
-                echo "Testando endpoint de health: https://$URL/health"
-                curl -f https://$URL/health || echo "Health check falhou, mas deploy foi concluído"
+                curl -f https://$URL/health || echo "Health check failed, but deployment completed"
