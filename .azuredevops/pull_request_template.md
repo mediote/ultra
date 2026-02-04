@@ -1,10 +1,3 @@
-# Descrição do PR
-
-Soluciona o problema abordado na tarefa [ID-DA-TAREFA](URL-DA-TAREFA)
-
-O que esse PR faz?
-<!-- Descreva o que este PR faz -->
-
 # Checklist
 
 ## Boas práticas
@@ -17,3 +10,5 @@ O que esse PR faz?
 - [ ] Não inclui arquivos binários
 - [ ] Commits organizados e atômicos
 - [ ] Commits descrevem o que foi feito
+
+# Descrição do PR
