@@ -171,7 +171,7 @@ stages:
             azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
             scriptType: bash
             scriptLocation: inlineScript
-              inlineScript: |
+            inlineScript: |
               if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
                 IMAGE_TAG="$(ACR_SERVER_URL):latest"
               else
