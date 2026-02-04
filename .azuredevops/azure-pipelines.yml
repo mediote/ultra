@@ -169,17 +169,3 @@ stages:
                   --output tsv)
                 echo "Container App is now using image: $CURRENT_IMAGE"
 
-          - task: AzureCLI@2
-            displayName: "Health Check"
-            inputs:
-              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-              scriptType: "bash"
-              scriptLocation: "inlineScript"
-              inlineScript: |
-                sleep 30
-                URL=$(az containerapp show \
-                  --name $(CONTAINER_APP_NAME) \
-                  --resource-group $(RESOURCE_GROUP_NAME) \
-                  --query properties.configuration.ingress.fqdn \
-                  --output tsv)
-                curl -f https://$URL/health || echo "Health check failed, but deployment completed"
