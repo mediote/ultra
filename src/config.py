@@ -4,6 +4,7 @@ Configurações e variáveis de ambiente
 
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -43,4 +44,10 @@ AZURE_SEARCH_API_KEY = os.getenv("AZURE_SEARCH_API_KEY", "").strip("\"'")
 # Configuração do deployment de embedding (Azure OpenAI)
 AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME = os.getenv(
     "AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME", "text-embedding-ada-002"
+).strip("\"'")
+
+# Configurações do SharePoint
+SHAREPOINT_SITE_URL = os.getenv("SHAREPOINT_SITE_URL", "").strip("\"'")
+SHAREPOINT_LISTA_DOCUMENTOS_SSMA = os.getenv(
+    "SHAREPOINT_LISTA_DOCUMENTOS_SSMA", "Documentos SSMA"
 ).strip("\"'")

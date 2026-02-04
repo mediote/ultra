@@ -9,7 +9,7 @@ from agent_framework import AgentRunUpdateEvent, ChatMessage, WorkflowOutputEven
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from src.models.schemas import WorkflowInfo, WorkflowRequest, WorkflowResponse
+from src.schemas.schemas import WorkflowInfo, WorkflowRequest, WorkflowResponse
 from src.services.workflow_service import workflow_service
 
 router = APIRouter(prefix="/workflow", tags=["workflow"])
