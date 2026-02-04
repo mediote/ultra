@@ -71,31 +71,6 @@ stages:
           vmImage: 'ubuntu-latest'
         steps:
           - task: AzureCLI@2
-            displayName: "Update Container App"
-            inputs:
-              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-              scriptType: "bash"
-              scriptLocation: "inlineScript"
-              inlineScript: |
-                if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
-                  IMAGE_TAG="$(ACR_SERVER_URL):latest"
-                else
-                  IMAGE_TAG="$(ACR_SERVER_URL)/utg-hubdemandas-agent:latest"
-                fi
-                
-                az containerapp update \
-                  --name $(CONTAINER_APP_NAME) \
-                  --resource-group $(RESOURCE_GROUP_NAME) \
-                  --image $IMAGE_TAG \
-                  --set-env-vars \
-                    "AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT)" \
-                    "AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-                    "AZURE_OPENAI_API_VERSION=$(AZURE_OPENAI_API_VERSION)" \
-                    "AZURE_OPENAI_API_KEY=$(AZURE_OPENAI_API_KEY)" \
-                    "API_HOST=0.0.0.0" \
-                    "API_PORT=8000"
-
-          - task: AzureCLI@2
             displayName: "Enable ACR Trusted Services"
             inputs:
               azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
@@ -122,6 +97,11 @@ stages:
                     --name $(CONTAINER_APP_NAME) \
                     --resource-group $(RESOURCE_GROUP_NAME) \
                     --system-assigned
+                  IDENTITY=$(az containerapp show \
+                    --name $(CONTAINER_APP_NAME) \
+                    --resource-group $(RESOURCE_GROUP_NAME) \
+                    --query identity.principalId \
+                    --output tsv)
                 fi
 
           - task: AzureCLI@2
@@ -161,3 +141,28 @@ stages:
                   --server $(ACR_NAME).azurecr.io \
                   --identity system \
                   2>&1 | grep -v "WARNING" || true
+
+          - task: AzureCLI@2
+            displayName: "Update Container App"
+            inputs:
+              azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
+              inlineScript: |
+                if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
+                  IMAGE_TAG="$(ACR_SERVER_URL):latest"
+                else
+                  IMAGE_TAG="$(ACR_SERVER_URL)/utg-hubdemandas-agent:latest"
+                fi
+                
+                az containerapp update \
+                  --name $(CONTAINER_APP_NAME) \
+                  --resource-group $(RESOURCE_GROUP_NAME) \
+                  --image $IMAGE_TAG \
+                  --set-env-vars \
+                    "AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT)" \
+                    "AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
+                    "AZURE_OPENAI_API_VERSION=$(AZURE_OPENAI_API_VERSION)" \
+                    "AZURE_OPENAI_API_KEY=$(AZURE_OPENAI_API_KEY)" \
+                    "API_HOST=0.0.0.0" \
+                    "API_PORT=8000"
