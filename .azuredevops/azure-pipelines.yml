@@ -58,10 +58,10 @@ stages:
                 az acr login --name $(ACR_NAME)
 
                 echo "Building Docker image..."
-                docker build -t $(ACR_NAME).azurecr.io/$(ACR_IMAGE_REPOSITORY):$(Build.BuildId) .
+                docker build -t $(ACR_SERVER_URL):$(Build.BuildId) .
 
                 echo "Pushing Docker image to ACR..."
-                docker push $(ACR_NAME).azurecr.io/$(ACR_IMAGE_REPOSITORY):$(Build.BuildId)
+                docker push $(ACR_SERVER_URL):$(Build.BuildId)
 
                 echo "Removing agent IP from ACR firewall..."
                 az acr network-rule remove --name $(ACR_NAME) --ip-address $AGENT_IP
@@ -108,7 +108,7 @@ stages:
                 az containerapp update \
                   --name $(CONTAINER_APP_NAME) \
                   --resource-group $(RESOURCE_GROUP_NAME) \
-                  --image $(ACR_NAME).azurecr.io/$(ACR_IMAGE_REPOSITORY):$(Build.BuildId)
+                  --image $(ACR_SERVER_URL):$(Build.BuildId)
 
           - task: AzureCLI@2
             displayName: "Set Container App Environment Variables"
