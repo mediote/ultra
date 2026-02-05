@@ -12,9 +12,6 @@ trigger:
     include:
       - main
 
-resources:
-- repo: self
-
 variables:
   # Container registry service connection established during pipeline creation
   dockerRegistryServiceConnection: '5381b719-4811-4c8f-9a38-f05e2da32186'
@@ -44,44 +41,6 @@ stages:
         containerRegistry: $(dockerRegistryServiceConnection)
         tags: |
           $(tag)
-          latest
-
-- stage: Deploy
-  displayName: Deploy to Container App
-  dependsOn: Build
-  jobs:
-  - job: DeployContainerApp
-    displayName: Deploy Container App
-    pool:
-      vmImage: $(vmImageName)
-    steps:
-    - checkout: none
-    
-    - task: AzureCLI@2
-      displayName: "Update Container App"
-      inputs:
-        azureSubscription: '$(AZURE_SERVICE_CONNECTION)'
-        scriptType: bash
-        scriptLocation: inlineScript
-        inlineScript: |
-          IMAGE_TAG="$(containerRegistry)/$(imageRepository):latest"
-          
-          echo "Updating Container App with image: $IMAGE_TAG"
-          
-          az containerapp update \
-            --name $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --image $IMAGE_TAG \
-            --target-port 8000 \
-            --set-env-vars \
-              AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
-              AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-              AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
-              AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
-              API_HOST="0.0.0.0" \
-              API_PORT="8000"
-          
-          echo "Container App updated successfully"
           latest
 
 - stage: Deploy
