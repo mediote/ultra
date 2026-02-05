@@ -1,0 +1,89 @@
+# Pipeline para conceder permissões AcrPull e AcrPush ao usuário no ACR
+# Esta pipeline deve ser executada manualmente quando necessário
+
+trigger: none  # Sem trigger automático, apenas execução manual
+
+pr: none  # Não executa em PRs
+
+variables:
+  - group: sandbox
+
+stages:
+- stage: GrantPermissions
+  displayName: "Conceder Permissões ACR ao usuário"
+  jobs:
+    - job: GrantACRRoles
+      displayName: "Conceder Roles AcrPull e AcrPush"
+      pool:
+        vmImage: ubuntu-latest
+      steps:
+        - checkout: none
+
+        - task: AzureCLI@2
+          displayName: "Conceder AcrPull e AcrPush ao usuário no ACR"
+          inputs:
+            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+            scriptType: bash
+            scriptLocation: inlineScript
+            inlineScript: |
+              set -e
+
+              USER_EMAIL="andre.mediote.ext@ultragaz.com.br"
+              
+              echo "Concedendo AcrPull e AcrPush para: $USER_EMAIL"
+              
+              # Obter o ID do ACR
+              ACR_ID=$(az acr show \
+                --name $(ACR_NAME) \
+                --query id -o tsv)
+
+              echo "ACR ID: $ACR_ID"
+
+              echo "Buscando Principal ID do usuário..."
+              PRINCIPAL_ID=$(az ad user show \
+                --id "$USER_EMAIL" \
+                --query id -o tsv)
+
+              echo "Principal ID: $PRINCIPAL_ID"
+
+              # Conceder AcrPull
+              echo ""
+              echo "Concedendo role AcrPull..."
+              if az role assignment create \
+                --scope $ACR_ID \
+                --assignee-object-id $PRINCIPAL_ID \
+                --assignee-principal-type User \
+                --role "AcrPull" 2>&1; then
+                echo "Role AcrPull concedida com sucesso"
+              else
+                EXIT_CODE=$?
+                if [ $EXIT_CODE -eq 0 ]; then
+                  echo "Role AcrPull já existe"
+                else
+                  echo "Aviso: Falha ao conceder AcrPull (pode já existir)"
+                fi
+              fi
+
+              # Conceder AcrPush
+              echo ""
+              echo "Concedendo role AcrPush..."
+              if az role assignment create \
+                --scope $ACR_ID \
+                --assignee-object-id $PRINCIPAL_ID \
+                --assignee-principal-type User \
+                --role "AcrPush" 2>&1; then
+                echo "Role AcrPush concedida com sucesso"
+              else
+                EXIT_CODE=$?
+                if [ $EXIT_CODE -eq 0 ]; then
+                  echo "Role AcrPush já existe"
+                else
+                  echo "Aviso: Falha ao conceder AcrPush (pode já existir)"
+                fi
+              fi
+
+              echo ""
+              echo "Role assignments no ACR:"
+              az role assignment list \
+                --scope $ACR_ID \
+                --output table
