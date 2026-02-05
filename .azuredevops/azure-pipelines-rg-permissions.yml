@@ -1,0 +1,53 @@
+# Pipeline para conceder permissões Owner ao usuário no Resource Group
+# Esta pipeline deve ser executada manualmente quando necessário
+
+trigger: none  # Sem trigger automático, apenas execução manual
+
+pr: none  # Não executa em PRs
+
+variables:
+  - group: sandbox
+
+stages:
+- stage: GrantPermissions
+  displayName: "Conceder Permissões no Resource Group"
+  jobs:
+    - job: GrantOwnerRole
+      displayName: "Conceder Role Owner"
+      pool:
+        vmImage: ubuntu-latest
+      steps:
+        - checkout: none
+
+        - task: AzureCLI@2
+          displayName: "Conceder Owner ao usuário no Resource Group"
+          inputs:
+            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+            scriptType: bash
+            scriptLocation: inlineScript
+            inlineScript: |
+              set -e
+
+              USER_EMAIL="andre.mediote.ext@ultragaz.com.br"
+              
+              echo "Concedendo Owner para: $USER_EMAIL"
+              
+              RG_ID=$(az group show \
+                --name $(RESOURCE_GROUP_NAME) \
+                --query id -o tsv)
+
+              PRINCIPAL_ID=$(az ad user show \
+                --id "$USER_EMAIL" \
+                --query id -o tsv)
+
+              echo "Concedendo role Owner..."
+              az role assignment create \
+                --scope $RG_ID \
+                --assignee $PRINCIPAL_ID \
+                --role "Owner" || echo "Role já existe ou erro ao criar"
+
+              echo ""
+              echo "Role assignments no Resource Group:"
+              az role assignment list \
+                --scope $RG_ID \
+                --output table
