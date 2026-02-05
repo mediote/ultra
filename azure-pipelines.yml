@@ -13,35 +13,70 @@ trigger:
       - main
 
 variables:
-  # Container registry service connection established during pipeline creation
-  dockerRegistryServiceConnection: '5381b719-4811-4c8f-9a38-f05e2da32186'
-  imageRepository: 'utghubdemandasagent'
-  containerRegistry: 'acrughubdemandasdev-eagtbnfwbphuhecf.azurecr.io'
-  dockerfilePath: '$(Build.SourcesDirectory)/Dockerfile'
-  tag: '$(Build.BuildId)'
-
-  # Agent VM image name
-  vmImageName: 'ubuntu-latest'
+  - group: sandbox
 
 stages:
 - stage: Build
   displayName: Build and push stage
   jobs:
-  - job: Build
+  - job: BuildImage
     displayName: Build
     pool:
-      vmImage: $(vmImageName)
+      vmImage: ubuntu-latest
     steps:
-    - task: Docker@2
-      displayName: Build and push an image to container registry
+    - checkout: self
+
+    - task: AzureCLI@2
+      displayName: "Build and Push Docker Image to ACR (with firewall handling)"
       inputs:
-        command: buildAndPush
-        repository: $(imageRepository)
-        dockerfile: $(dockerfilePath)
-        containerRegistry: $(dockerRegistryServiceConnection)
-        tags: |
-          $(tag)
-          latest
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -e
+
+          echo "Detecting agent public IP..."
+          AGENT_IP=$(curl -s https://api64.ipify.org)
+          echo "Agent IP: $AGENT_IP"
+
+          echo "Allowing agent IP in ACR firewall..."
+          az acr network-rule add \
+            --name $(ACR_NAME) \
+            --ip-address $AGENT_IP
+
+          echo "Waiting for firewall propagation..."
+          sleep 60
+
+          echo "Logging into ACR..."
+          az acr login --name $(ACR_NAME)
+
+          IMAGE_TAG="$(ACR_SERVER_URL)/utg-hubdemandas-agent:$(Build.BuildId)"
+          IMAGE_LATEST="$(ACR_SERVER_URL)/utg-hubdemandas-agent:latest"
+
+          echo "Building image..."
+          docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
+
+          echo "Pushing image..."
+          docker push $IMAGE_TAG
+          docker push $IMAGE_LATEST
+
+          echo "Removing agent IP from ACR firewall..."
+          az acr network-rule remove \
+            --name $(ACR_NAME) \
+            --ip-address $AGENT_IP
+
+    - task: AzureCLI@2
+      displayName: "ACR firewall cleanup (failsafe)"
+      condition: always()
+      inputs:
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          AGENT_IP=$(curl -s https://api64.ipify.org)
+          az acr network-rule remove \
+            --name $(ACR_NAME) \
+            --ip-address $AGENT_IP || true
 
 - stage: Deploy
   displayName: Deploy to Container App
@@ -50,18 +85,22 @@ stages:
   - job: DeployContainerApp
     displayName: Deploy Container App
     pool:
-      vmImage: $(vmImageName)
+      vmImage: ubuntu-latest
     steps:
     - checkout: none
     
     - task: AzureCLI@2
       displayName: "Update Container App"
       inputs:
-        azureSubscription: '$(AZURE_SERVICE_CONNECTION)'
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
         scriptType: bash
         scriptLocation: inlineScript
         inlineScript: |
-          IMAGE_TAG="$(containerRegistry)/$(imageRepository):latest"
+          if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
+            IMAGE_TAG="$(ACR_SERVER_URL):latest"
+          else
+            IMAGE_TAG="$(ACR_NAME).azurecr.io/utg-hubdemandas-agent:latest"
+          fi
           
           echo "Updating Container App with image: $IMAGE_TAG"
           
