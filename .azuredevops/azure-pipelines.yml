@@ -126,43 +126,6 @@ stages:
                 --identity system
 
         # --------------------------------------------------
-        # WAIT FOR PROVISIONING (WITH FAILED HANDLING)
-        # --------------------------------------------------
-        - task: AzureCLI@2
-          displayName: "Wait for Container App provisioning"
-          inputs:
-            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-            scriptType: bash
-            scriptLocation: inlineScript
-            inlineScript: |
-              echo "Waiting for Container App provisioning state..."
-
-              while true; do
-                STATE=$(az containerapp show \
-                  --name $(CONTAINER_APP_NAME) \
-                  --resource-group $(RESOURCE_GROUP_NAME) \
-                  --query "properties.provisioningState" -o tsv)
-
-                echo "Current state: $STATE"
-
-                if [ "$STATE" = "Succeeded" ]; then
-                  echo "Container App ready."
-                  break
-                fi
-
-                if [ "$STATE" = "Failed" ]; then
-                  echo "Provisioning failed. Showing revision conditions:"
-                  az containerapp revision list \
-                    --name $(CONTAINER_APP_NAME) \
-                    --resource-group $(RESOURCE_GROUP_NAME) \
-                    -o table
-                  exit 1
-                fi
-
-                sleep 20
-              done
-
-        # --------------------------------------------------
         # UPDATE IMAGE + ENV VARS
         # --------------------------------------------------
         - task: AzureCLI@2
