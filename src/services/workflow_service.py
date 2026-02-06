@@ -16,7 +16,6 @@ from agent_framework.azure import AzureOpenAIChatClient
 from src.services.agent_service import (
     create_chat_client,
     create_esg_agent,
-    create_hub_demanda_agent,
     create_juridico_agent,
     create_snow_agent,
     create_ssma_agent,
@@ -52,7 +51,6 @@ class WorkflowService:
                 "Agente_ESG": create_esg_agent(chat_client),
                 "Agente_Juridico": create_juridico_agent(chat_client),
                 "Agente_SNOW": create_snow_agent(chat_client),
-                "Hub_Demanda_UG": create_hub_demanda_agent(chat_client),
             }
 
         return self._supervisor, self._agents

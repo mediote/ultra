@@ -115,12 +115,3 @@ def create_snow_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
     )
 
 
-def create_hub_demanda_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
-    """Cria o agente Hub de Demanda UG para abertura de chamados"""
-    prompt = load_prompt("hub_demanda_ug.md")
-    return ChatAgent(
-        name="Hub_Demanda_UG",
-        description="Agente responsável pelo registro de chamados no SharePoint",
-        instructions=prompt,
-        chat_client=chat_client,
-    )
