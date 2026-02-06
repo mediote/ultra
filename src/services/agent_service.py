@@ -85,11 +85,19 @@ def create_ssma_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
 def create_esg_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
     """Cria o agente especializado em ESG"""
     prompt = load_prompt("esg.md")
+
+    search_esg_tool = create_search_tool(
+        index_name=AZURE_SEARCH_INDEX,
+        tool_name="ragesg",
+        description="Search ESG documents using Azure AI Search (lexical / hybrid ready).",
+    )
+
     return ChatAgent(
         name="Agente_ESG",
         description="Agente especializado em ESG (Environmental, Social and Governance)",
         instructions=prompt,
         chat_client=chat_client,
+        tools=[search_esg_tool],
     )
 
 
@@ -113,5 +121,3 @@ def create_snow_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
         instructions=prompt,
         chat_client=chat_client,
     )
-
-
