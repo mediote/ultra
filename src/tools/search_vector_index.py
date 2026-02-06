@@ -1,9 +1,12 @@
 """
-Tool para busca em índice vetorial usando Azure AI Search
+Tool for vector search in Azure AI Search index.
+Follows Microsoft Agent Framework RAG patterns for knowledge base search.
+Based on the pattern from Microsoft Agent Framework documentation.
 """
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
+from agent_framework import tool
 from azure.core.credentials import AzureKeyCredential
 from azure.identity import AzureCliCredential
 from azure.search.documents import SearchClient
@@ -19,6 +22,20 @@ from src.config import (
     AZURE_SEARCH_ENDPOINT,
     AZURE_SEARCH_INDEX_NAME,
 )
+
+
+def _get_search_client() -> SearchClient:
+    """Cria e retorna o cliente do Azure Search"""
+    if AZURE_SEARCH_API_KEY:
+        credential = AzureKeyCredential(AZURE_SEARCH_API_KEY)
+    else:
+        credential = AzureCliCredential()
+
+    return SearchClient(
+        endpoint=AZURE_SEARCH_ENDPOINT.rstrip("/"),
+        index_name=AZURE_SEARCH_INDEX_NAME,
+        credential=credential,
+    )
 
 
 def _get_embedding(text: str) -> List[float]:
@@ -65,104 +82,86 @@ def _get_embedding(text: str) -> List[float]:
         return []
 
 
+@tool(
+    name="search_vector_index",
+    description="Search the knowledge base for relevant documents using Azure AI Search (hybrid search: lexical + vector). Use this tool to find relevant information from the knowledge base before answering questions. Always cite the source document when available.",
+)
 def search_vector_index(
     query: str,
-    top: int = 5,
+    top_k: int = 5,
     filter: Optional[str] = None,
-    vector_field: str = "contentVector",
-) -> str:
+) -> List[Dict[str, Any]]:
     """
-    Busca documentos em um índice vetorial do Azure AI Search usando busca semântica vetorial.
+    Busca documentos no índice vetorial do Azure AI Search usando busca híbrida (lexical + vetorial).
 
     Args:
         query: Texto da consulta para busca
-        top: Número máximo de resultados a retornar (padrão: 5)
+        top_k: Número máximo de resultados a retornar (padrão: 5)
         filter: Filtro OData opcional para refinar a busca (ex: "category eq 'SSMA'")
-        vector_field: Nome do campo vetorial no índice (padrão: "contentVector")
 
     Returns:
-        String formatada com os resultados da busca, incluindo conteúdo relevante e metadados
+        Lista de dicionários com os resultados da busca, incluindo conteúdo relevante e metadados
     """
     if not AZURE_SEARCH_ENDPOINT or not AZURE_SEARCH_INDEX_NAME:
-        return "Erro: Azure Search não configurado. Configure AZURE_SEARCH_ENDPOINT e AZURE_SEARCH_INDEX_NAME no .env"
+        return []
 
     try:
-        # Gera embedding da query
+        client = _get_search_client()
+
+        # Gera embedding para busca vetorial
         query_vector = _get_embedding(query)
 
-        if not query_vector:
-            return "Erro: Não foi possível gerar embedding da consulta."
-
-        # Cria cliente do Azure Search
-        if AZURE_SEARCH_API_KEY:
-            credential = AzureKeyCredential(AZURE_SEARCH_API_KEY)
-        else:
-            # Tenta usar AzureCliCredential se não houver API key
-            credential = AzureCliCredential()
-
-        search_client = SearchClient(
-            endpoint=AZURE_SEARCH_ENDPOINT.rstrip("/"),
-            index_name=AZURE_SEARCH_INDEX_NAME,
-            credential=credential,
-        )
-
-        # Cria query vetorial
-        vector_query = VectorizedQuery(
-            vector=query_vector,
-            k_nearest_neighbors=top,
-            fields=vector_field,
-        )
-
-        # Executa busca
+        # Prepara opções de busca
         search_options = {
-            "vector_queries": [vector_query],
-            "top": top,
-            "select": ["*"],  # Retorna todos os campos
+            "search_text": query,  # Busca lexical
+            "top": top_k,
+            "select": [
+                "title",
+                "chunk",
+                "chunk_id",
+                "parent_id",
+            ],
         }
 
+        # Adiciona busca vetorial se embedding foi gerado com sucesso
+        if query_vector:
+            vector_query = VectorizedQuery(
+                vector=query_vector,
+                k_nearest_neighbors=top_k,
+                fields="text_vector",  # Campo vetorial no índice
+            )
+            search_options["vector_queries"] = [vector_query]
+
+        # Adiciona filtro se fornecido
         if filter:
             search_options["filter"] = filter
 
-        results = search_client.search(
-            search_text="",  # Para busca puramente vetorial, deixe vazio
-            **search_options,
-        )
+        # Executa busca
+        response = client.search(**search_options)
 
-        # Formata resultados
-        formatted_results = []
-        for idx, result in enumerate(results, 1):
-            # Extrai campos comuns (ajuste conforme seu schema)
-            content = result.get(
-                "content", result.get("text", result.get("description", ""))
+        results: List[Dict[str, Any]] = []
+
+        for doc in response:
+            chunk = (doc.get("chunk") or "").strip()
+            if not chunk:
+                continue
+
+            results.append(
+                {
+                    "content": chunk,
+                    "title": doc.get("title"),
+                    "parent_id": doc.get("parent_id"),
+                    "chunk_id": doc.get("chunk_id"),
+                    "score": doc.get("@search.score", 0),
+                    "is_authoritative": True,
+                }
             )
-            title = result.get(
-                "title", result.get("name", result.get("filename", "Sem título"))
-            )
-            url = result.get("url", result.get("source", result.get("filepath", "")))
-            score = result.get("@search.score", 0)
 
-            # Limita o conteúdo para não ficar muito longo
-            if content and len(content) > 500:
-                content = content[:500] + "..."
+        # Ordena por score (maior primeiro)
+        results.sort(key=lambda x: x["score"], reverse=True)
 
-            formatted_result = f"""
-**{idx}. {title}** (Relevância: {score:.2f})
-{content}
-"""
-            if url:
-                formatted_result += f"📎 Fonte: {url}\n"
-
-            formatted_results.append(formatted_result)
-
-        if not formatted_results:
-            return f"Nenhum resultado encontrado para a consulta: '{query}'. Tente reformular a pergunta ou verificar se o índice contém documentos relacionados."
-
-        return f"""**Resultados da busca** (encontrados {len(formatted_results)} resultado(s)):
-
-{''.join(formatted_results)}
-
-*Use essas informações para responder à pergunta do usuário de forma precisa e contextualizada.*
-"""
+        return results
 
     except Exception as e:
-        return f"Erro ao buscar no índice vetorial: {str(e)}"
+        print(f"Erro ao buscar no índice vetorial: {e}")
+        return []
