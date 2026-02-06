@@ -17,17 +17,17 @@ variables:
 
 stages:
 - stage: Build
-  displayName: Build and push stage
+  displayName: "Build and Push Docker Image"
   jobs:
   - job: BuildImage
-    displayName: Build
+    displayName: "Build and Push to ACR"
     pool:
       vmImage: ubuntu-latest
     steps:
     - checkout: self
 
     - task: AzureCLI@2
-      displayName: "Build and Push Docker Image to ACR (with firewall handling)"
+      displayName: "Build and Push Docker Image to ACR"
       inputs:
         azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
         scriptType: bash
@@ -79,11 +79,11 @@ stages:
     #         --ip-address $AGENT_IP || true
 
 - stage: Deploy
-  displayName: Deploy to Container App
+  displayName: "Deploy to Azure Container App"
   dependsOn: Build
   jobs:
   - job: DeployContainerApp
-    displayName: Deploy Container App
+    displayName: "Update Container App"
     pool:
       vmImage: ubuntu-latest
     steps:
@@ -104,6 +104,15 @@ stages:
           
           echo "Updating Container App with image: $IMAGE_TAG"
           
+          # Verificar imagem atual antes do update
+          CURRENT_IMAGE=$(az containerapp show \
+            --name $(CONTAINER_APP_NAME) \
+            --resource-group $(RESOURCE_GROUP_NAME) \
+            --query "properties.template.containers[0].image" \
+            --output tsv)
+          echo "Current image: $CURRENT_IMAGE"
+          
+          # Atualizar Container App (cria nova revisão automaticamente)
           az containerapp update \
             --name $(CONTAINER_APP_NAME) \
             --resource-group $(RESOURCE_GROUP_NAME) \
@@ -117,4 +126,22 @@ stages:
               API_HOST="0.0.0.0" \
               API_PORT="8000"
           
+          echo "Waiting for new revision to be created..."
+          sleep 10
+          
+          # Verificar nova revisão criada
+          LATEST_REVISION=$(az containerapp revision list \
+            --name $(CONTAINER_APP_NAME) \
+            --resource-group $(RESOURCE_GROUP_NAME) \
+            --query "[0].name" \
+            --output tsv)
+          
+          UPDATED_IMAGE=$(az containerapp show \
+            --name $(CONTAINER_APP_NAME) \
+            --resource-group $(RESOURCE_GROUP_NAME) \
+            --query "properties.template.containers[0].image" \
+            --output tsv)
+          
+          echo "New revision created: $LATEST_REVISION"
+          echo "Updated image: $UPDATED_IMAGE"
           echo "Container App updated successfully"
