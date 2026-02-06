@@ -14,8 +14,10 @@ from src.config import (
     AZURE_OPENAI_API_VERSION,
     AZURE_OPENAI_DEPLOYMENT_NAME,
     AZURE_OPENAI_ENDPOINT,
+    AZURE_SEARCH_INDEX,
     PROMPTS_DIR,
 )
+from src.tools.search_vector_index import create_search_tool
 
 
 def load_prompt(filename: str) -> str:
@@ -43,22 +45,12 @@ def create_chat_client() -> AzureOpenAIChatClient:
     # Remove barra final do endpoint se houver
     endpoint = AZURE_OPENAI_ENDPOINT.rstrip("/")
 
-    # Usa API key se disponível, caso contrário usa AzureCliCredential
-    if AZURE_OPENAI_API_KEY:
-        return AzureOpenAIChatClient(
-            endpoint=endpoint,
-            api_version=AZURE_OPENAI_API_VERSION,
-            deployment_name=AZURE_OPENAI_DEPLOYMENT_NAME,
-            api_key=AZURE_OPENAI_API_KEY,
-        )
-    else:
-        credential = AzureCliCredential()
-        return AzureOpenAIChatClient(
-            endpoint=endpoint,
-            api_version=AZURE_OPENAI_API_VERSION,
-            deployment_name=AZURE_OPENAI_DEPLOYMENT_NAME,
-            credential=credential,
-        )
+    return AzureOpenAIChatClient(
+        endpoint=endpoint,
+        api_version=AZURE_OPENAI_API_VERSION,
+        deployment_name=AZURE_OPENAI_DEPLOYMENT_NAME,
+        api_key=AZURE_OPENAI_API_KEY,
+    )
 
 
 def create_supervisor_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
@@ -72,30 +64,21 @@ def create_supervisor_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
     )
 
 
-from src.tools.search_vector_index import search_vector_index
-from src.tools.sharepoint_mcp import carregar_documentos_sharepoint
-
-
-def create_clima_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
-    """Cria o agente especializado em informações climáticas"""
-    prompt = load_prompt("clima.md")
-    return ChatAgent(
-        name="Agente_Clima",
-        description="Agente especializado em informações climáticas e meteorológicas",
-        instructions=prompt,
-        chat_client=chat_client,
-    )
-
-
 def create_ssma_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
     """Cria o agente especializado em SSMA"""
     prompt = load_prompt("ssma.md")
+    # Cria uma tool específica para SSMA com o índice já configurado
+    search_ssma_tool = create_search_tool(
+        index_name=AZURE_SEARCH_INDEX,
+        tool_name="search_ssma_docs",
+        description="Search SSMA documents using Azure AI Search (lexical / hybrid ready).",
+    )
     return ChatAgent(
         name="Agente_SSMA",
         description="Agente especializado em Segurança, Saúde e Meio Ambiente",
         instructions=prompt,
         chat_client=chat_client,
-        tools=[search_vector_index],
+        tools=[search_ssma_tool],
     )
 
 

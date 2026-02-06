@@ -38,7 +38,8 @@ DEVUI_PORT = int(os.getenv("DEVUI_PORT", "8080"))
 
 # Configurações do Azure AI Search
 AZURE_SEARCH_ENDPOINT = os.getenv("AZURE_SEARCH_ENDPOINT", "").strip("\"'")
-AZURE_SEARCH_INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", "").strip("\"'")
+AZURE_SEARCH_INDEX = os.getenv("AZURE_SEARCH_INDEX", "").strip("\"'")
+AZURE_SEARCH_INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", AZURE_SEARCH_INDEX).strip("\"'")  # Fallback para compatibilidade
 AZURE_SEARCH_API_KEY = os.getenv("AZURE_SEARCH_API_KEY", "").strip("\"'")
 
 # Configuração do deployment de embedding (Azure OpenAI)

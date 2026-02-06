@@ -7,7 +7,6 @@ from agent_framework.devui import serve
 
 from src.services.agent_service import (
     create_chat_client,
-    create_clima_agent,
     create_esg_agent,
     create_hub_demanda_agent,
     create_juridico_agent,
@@ -26,7 +25,6 @@ Agente_SSMA = create_ssma_agent(_chat_client)
 Agente_ESG = create_esg_agent(_chat_client)
 Agente_Juridico = create_juridico_agent(_chat_client)
 Agente_SNOW = create_snow_agent(_chat_client)
-Agente_Clima = create_clima_agent(_chat_client)
 Hub_Demanda_UG = create_hub_demanda_agent(_chat_client)
 
 
@@ -39,14 +37,13 @@ entities = [
     Agente_ESG,
     Agente_Juridico,
     Agente_SNOW,
-    Agente_Clima,
     Hub_Demanda_UG,
 ]
 
 
 serve(
     entities=entities,
-    port=8080,
+    port=8081,
     host="127.0.0.1",
     auto_open=True,
 )

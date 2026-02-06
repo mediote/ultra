@@ -15,7 +15,6 @@ from agent_framework.azure import AzureOpenAIChatClient
 
 from src.services.agent_service import (
     create_chat_client,
-    create_clima_agent,
     create_esg_agent,
     create_hub_demanda_agent,
     create_juridico_agent,
@@ -53,7 +52,6 @@ class WorkflowService:
                 "Agente_ESG": create_esg_agent(chat_client),
                 "Agente_Juridico": create_juridico_agent(chat_client),
                 "Agente_SNOW": create_snow_agent(chat_client),
-                "Agente_Clima": create_clima_agent(chat_client),
                 "Hub_Demanda_UG": create_hub_demanda_agent(chat_client),
             }
 
@@ -64,24 +62,31 @@ class WorkflowService:
         supervisor, agents = self._get_agents()
 
         def termination_condition(messages):
-            """Para se detectar loop: mesmo agente especializado 2+ vezes seguidas sem Supervisor"""
+            """Termina quando o supervisor diz TERMINATE ou detecta loop"""
             if len(messages) < 2:
                 return False
 
-            # Verifica últimas mensagens de assistant
+            # Verifica se o supervisor disse TERMINATE na última mensagem
+            last_message = messages[-1]
+            if (
+                getattr(last_message, "author_name", None) == "Supervisor"
+                and hasattr(last_message, "text")
+            ):
+                text = getattr(last_message, "text", "")
+                # Verifica se contém NEXT_SPEAKER: TERMINATE explicitamente
+                if "NEXT_SPEAKER: TERMINATE" in text:
+                    return True
+
+            # Detecta loop: mesmo agente especializado 2+ vezes seguidas
             assistants = [
                 getattr(msg, "author_name", None)
                 for msg in messages[-5:]
                 if getattr(msg, "role", None) == Role.ASSISTANT
             ]
 
-            # Se o mesmo agente (não Supervisor) respondeu 2+ vezes seguidas, termina
             if len(assistants) >= 2:
-                # Pega apenas os não-Supervisor
                 non_supervisor = [a for a in assistants if a and a != "Supervisor"]
-                # Se há 2+ respostas do mesmo agente especializado seguidas
                 if len(non_supervisor) >= 2:
-                    # Verifica se são consecutivas e do mesmo agente
                     for i in range(len(non_supervisor) - 1):
                         if non_supervisor[i] == non_supervisor[i + 1]:
                             return True
@@ -124,6 +129,7 @@ class WorkflowService:
             query = user_query
 
         # Processa todos os eventos até receber WorkflowOutputEvent
+        # Aguarda TODOS os eventos, incluindo o supervisor terminar
         async for event in workflow.run_stream(query):
             if isinstance(event, WorkflowOutputEvent):
                 # Evento final com todas as mensagens da conversa
