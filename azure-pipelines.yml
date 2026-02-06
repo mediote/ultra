@@ -117,14 +117,16 @@ stages:
             --name $(CONTAINER_APP_NAME) \
             --resource-group $(RESOURCE_GROUP_NAME) \
             --image $IMAGE_TAG \
-            --target-port 8000 \
             --set-env-vars \
               AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
               AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
               AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
               AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
               API_HOST="0.0.0.0" \
-              API_PORT="8000"
+              API_PORT="8000" \
+            --set \
+              properties.configuration.ingress.targetPort=8000 \
+              properties.configuration.ingress.external=true
           
           echo "Waiting for new revision to be created..."
           sleep 10
