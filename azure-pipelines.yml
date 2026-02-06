@@ -35,18 +35,6 @@ stages:
         inlineScript: |
           set -e
 
-          # echo "Detecting agent public IP..."
-          # AGENT_IP=$(curl -s https://api64.ipify.org)
-          # echo "Agent IP: $AGENT_IP"
-
-          # echo "Allowing agent IP in ACR firewall..."
-          # az acr network-rule add \
-          #   --name $(ACR_NAME) \
-          #   --ip-address $AGENT_IP
-
-          # echo "Waiting for firewall propagation..."
-          # sleep 60
-
           echo "Logging into ACR..."
           az acr login --name $(ACR_NAME)
 
@@ -59,24 +47,6 @@ stages:
           echo "Pushing image..."
           docker push $IMAGE_TAG
           docker push $IMAGE_LATEST
-
-          # echo "Removing agent IP from ACR firewall..."
-          # az acr network-rule remove \
-          #   --name $(ACR_NAME) \
-          #   --ip-address $AGENT_IP
-
-    # - task: AzureCLI@2
-    #   displayName: "ACR firewall cleanup (failsafe)"
-    #   condition: always()
-    #   inputs:
-    #     azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-    #     scriptType: bash
-    #     scriptLocation: inlineScript
-    #     inlineScript: |
-    #       AGENT_IP=$(curl -s https://api64.ipify.org)
-    #       az acr network-rule remove \
-    #         --name $(ACR_NAME) \
-    #         --ip-address $AGENT_IP || true
 
 - stage: Deploy
   displayName: "Deploy to Azure Container App"
@@ -102,67 +72,12 @@ stages:
             IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):latest"
           fi
           
-          echo "Updating Container App with image: $IMAGE_TAG"
+          echo "Updating Container App with new image: $IMAGE_TAG"
           
-          # Verificar imagem atual antes do update
-          CURRENT_IMAGE=$(az containerapp show \
-            --name $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --query "properties.template.containers[0].image" \
-            --output tsv)
-          echo "Current image: $CURRENT_IMAGE"
-          
-          # Atualizar imagem primeiro
+          # Atualizar apenas a imagem (cria nova revisão automaticamente)
           az containerapp update \
             --name $(CONTAINER_APP_NAME) \
             --resource-group $(RESOURCE_GROUP_NAME) \
             --image $IMAGE_TAG
           
-          # Configurar variáveis de ambiente separadamente
-          az containerapp update \
-            --name $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --set-env-vars \
-              AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
-              AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-              AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
-              AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
-              API_HOST="0.0.0.0" \
-              API_PORT="8000"
-          
-          # Configurar ingress (target-port) separadamente
-          az containerapp update \
-            --name $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --set \
-              properties.configuration.ingress.targetPort=8000 \
-              properties.configuration.ingress.external=true
-          
-          echo "Waiting for new revision to be created..."
-          sleep 30
-          
-          # Verificar nova revisão criada
-          LATEST_REVISION=$(az containerapp revision list \
-            --name $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --query "[0].name" \
-            --output tsv)
-          
-          UPDATED_IMAGE=$(az containerapp show \
-            --name $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --query "properties.template.containers[0].image" \
-            --output tsv)
-          
-          # Verificar variáveis de ambiente na nova revisão
-          echo "Checking environment variables in latest revision..."
-          az containerapp revision show \
-            --name $LATEST_REVISION \
-            --app $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --query "properties.template.containers[0].env" \
-            --output table
-          
-          echo "New revision created: $LATEST_REVISION"
-          echo "Updated image: $UPDATED_IMAGE"
-          echo "Container App updated successfully"
+          echo "Container App updated successfully with image: $IMAGE_TAG"
