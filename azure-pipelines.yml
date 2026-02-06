@@ -50,8 +50,8 @@ stages:
           echo "Logging into ACR..."
           az acr login --name $(ACR_NAME)
 
-          IMAGE_TAG="$(ACR_SERVER_URL)/utg-hubdemandas-agent:$(Build.BuildId)"
-          IMAGE_LATEST="$(ACR_SERVER_URL)/utg-hubdemandas-agent:latest"
+          IMAGE_TAG="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+          IMAGE_LATEST="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):latest"
 
           echo "Building image..."
           docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
@@ -99,7 +99,7 @@ stages:
           if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
             IMAGE_TAG="$(ACR_SERVER_URL):latest"
           else
-            IMAGE_TAG="$(ACR_NAME).azurecr.io/utg-hubdemandas-agent:latest"
+            IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):latest"
           fi
           
           echo "Updating Container App with image: $IMAGE_TAG"
