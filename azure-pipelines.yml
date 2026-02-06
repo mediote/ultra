@@ -60,6 +60,41 @@ stages:
     - checkout: none
     
     - task: AzureCLI@2
+      displayName: "Ensure Managed Identity and ACR Access"
+      inputs:
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          echo "Ensuring system-assigned managed identity..."
+          az containerapp identity assign \
+            --name $(CONTAINER_APP_NAME) \
+            --resource-group $(RESOURCE_GROUP_NAME) \
+            --system-assigned || true
+
+          APP_MI=$(az containerapp show \
+            --name $(CONTAINER_APP_NAME) \
+            --resource-group $(RESOURCE_GROUP_NAME) \
+            --query "identity.principalId" -o tsv)
+
+          ACR_ID=$(az acr show \
+            --name $(ACR_NAME) \
+            --query id -o tsv)
+
+          echo "Assigning AcrPull role..."
+          az role assignment create \
+            --assignee $APP_MI \
+            --role AcrPull \
+            --scope $ACR_ID || true
+
+          echo "Configuring ACR registry on Container App..."
+          az containerapp registry set \
+            --name $(CONTAINER_APP_NAME) \
+            --resource-group $(RESOURCE_GROUP_NAME) \
+            --server $(ACR_NAME).azurecr.io \
+            --identity system || true
+
+    - task: AzureCLI@2
       displayName: "Update Container App"
       inputs:
         azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
