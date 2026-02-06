@@ -112,24 +112,34 @@ stages:
             --output tsv)
           echo "Current image: $CURRENT_IMAGE"
           
-          # Atualizar Container App (cria nova revisão automaticamente)
+          # Atualizar imagem primeiro
           az containerapp update \
             --name $(CONTAINER_APP_NAME) \
             --resource-group $(RESOURCE_GROUP_NAME) \
-            --image $IMAGE_TAG \
+            --image $IMAGE_TAG
+          
+          # Configurar variáveis de ambiente separadamente
+          az containerapp update \
+            --name $(CONTAINER_APP_NAME) \
+            --resource-group $(RESOURCE_GROUP_NAME) \
             --set-env-vars \
               AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
               AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
               AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
               AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
               API_HOST="0.0.0.0" \
-              API_PORT="8000" \
+              API_PORT="8000"
+          
+          # Configurar ingress (target-port) separadamente
+          az containerapp update \
+            --name $(CONTAINER_APP_NAME) \
+            --resource-group $(RESOURCE_GROUP_NAME) \
             --set \
               properties.configuration.ingress.targetPort=8000 \
               properties.configuration.ingress.external=true
           
           echo "Waiting for new revision to be created..."
-          sleep 10
+          sleep 30
           
           # Verificar nova revisão criada
           LATEST_REVISION=$(az containerapp revision list \
@@ -143,6 +153,15 @@ stages:
             --resource-group $(RESOURCE_GROUP_NAME) \
             --query "properties.template.containers[0].image" \
             --output tsv)
+          
+          # Verificar variáveis de ambiente na nova revisão
+          echo "Checking environment variables in latest revision..."
+          az containerapp revision show \
+            --name $LATEST_REVISION \
+            --app $(CONTAINER_APP_NAME) \
+            --resource-group $(RESOURCE_GROUP_NAME) \
+            --query "properties.template.containers[0].env" \
+            --output table
           
           echo "New revision created: $LATEST_REVISION"
           echo "Updated image: $UPDATED_IMAGE"
