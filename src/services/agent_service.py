@@ -95,7 +95,7 @@ def create_ssma_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
         description="Agente especializado em Segurança, Saúde e Meio Ambiente",
         instructions=prompt,
         chat_client=chat_client,
-        tools=[search_vector_index, carregar_documentos_sharepoint],
+        tools=[search_vector_index],
     )
 
 
