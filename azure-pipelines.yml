@@ -13,7 +13,7 @@ trigger:
       - main
 
 variables:
-  - group: sandbox
+  - group: dev
 
 stages:
 - stage: Build
