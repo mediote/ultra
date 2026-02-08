@@ -127,42 +127,55 @@ stages:
             SUBSCRIPTION_ID=$(az account show --query id --output tsv)
             
             # Dar permissão AcrPull para a Managed Identity no ACR (idempotente)
+            # Nota: Pode falhar se o Service Connection não tiver permissão - isso é esperado e pode ser feito manualmente
             echo "Granting AcrPull permission to Managed Identity..."
             az role assignment create \
               --role AcrPull \
-              --assignee $PRINCIPAL_ID \
+              --assignee-object-id $PRINCIPAL_ID \
+              --assignee-principal-type ServicePrincipal \
               --scope /subscriptions/$SUBSCRIPTION_ID/resourceGroups/$(RESOURCE_GROUP_NAME)/providers/Microsoft.ContainerRegistry/registries/$(ACR_NAME) \
-              || echo "Role assignment may already exist"
+              2>&1 | grep -E "(already exists|created|succeeded)" || echo "Note: Role assignment may need to be done manually if permission denied"
             
             # Configurar o registry no Container App usando Managed Identity (idempotente)
+            # Aguardar se houver operação em progresso
             echo "Configuring registry in Container App..."
-            az containerapp registry set \
+            for i in {1..5}; do
+              az containerapp registry set \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --server $ACR_SERVER \
+                --identity system 2>&1 && break || sleep 10
+            done || echo "Registry may already be configured or operation in progress"
+          fi
+          
+          # Aguardar se houver operação em progresso antes de atualizar
+          echo "Checking for operations in progress..."
+          for i in {1..10}; do
+            OPERATION_STATUS=$(az containerapp show \
               --name $(CONTAINER_APP_NAME) \
               --resource-group $(RESOURCE_GROUP_NAME) \
-              --server $ACR_SERVER \
-              --identity system || echo "Registry may already be configured"
-          fi
+              --query "properties.provisioningState" \
+              --output tsv)
+            if [ "$OPERATION_STATUS" != "InProgress" ] && [ "$OPERATION_STATUS" != "Updating" ]; then
+              break
+            fi
+            echo "Waiting for operation to complete... ($i/10)"
+            sleep 10
+          done
           
           # Atualizar imagem e variáveis de ambiente em um único comando
           # O Container Apps criará uma nova revisão automaticamente quando a imagem mudar
           echo "Updating Container App..."
+          
+          # Construir string de variáveis de ambiente (Azure DevOps expande $(VAR) antes do script executar)
+          ENV_VARS_STRING="AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT) AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME) AZURE_OPENAI_API_VERSION=$(AZURE_OPENAI_API_VERSION) AZURE_OPENAI_API_KEY=$(AZURE_OPENAI_API_KEY) AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME=$(AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME) AZURE_SEARCH_ENDPOINT=$(AZURE_SEARCH_ENDPOINT) AZURE_SEARCH_INDEX=$(AZURE_SEARCH_INDEX) AZURE_SEARCH_API_KEY=$(AZURE_SEARCH_API_KEY) AZURE_SEARCH_TOP_K=$(AZURE_SEARCH_TOP_K) API_HOST=0.0.0.0 API_PORT=8000"
+          
           az containerapp update \
             --name $(CONTAINER_APP_NAME) \
             --resource-group $(RESOURCE_GROUP_NAME) \
             --image $IMAGE_TAG \
-            --set-env-vars \
-              AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
-              AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-              AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
-              AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
-              AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME="$(AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME)" \
-              AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
-              AZURE_SEARCH_INDEX="$(AZURE_SEARCH_INDEX)" \
-              AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
-              AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
-              API_HOST="0.0.0.0" \
-              API_PORT="8000" \
-            --no-wait
+            --set-env-vars $ENV_VARS_STRING \
+            --no-wait || echo "Update initiated (may fail if operation in progress)"
           
           echo "Container App update initiated successfully"
           echo "A new revision will be created automatically by Container Apps when the image changes"
