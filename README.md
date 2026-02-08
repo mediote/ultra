@@ -64,7 +64,6 @@ AZURE_OPENAI_ENDPOINT=https://seu-recurso.openai.azure.com/
 AZURE_OPENAI_API_KEY=sua-chave-api
 AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1
 AZURE_OPENAI_API_VERSION=preview
-AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME=text-embedding-ada-002
 
 # Azure AI Search
 AZURE_SEARCH_ENDPOINT=https://seu-recurso.search.windows.net

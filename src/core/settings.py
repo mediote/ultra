@@ -26,9 +26,6 @@ class Settings(BaseSettings):
     azure_openai_deployment_name: str = Field(
         default="gpt-4o-mini", alias="AZURE_OPENAI_DEPLOYMENT_NAME"
     )
-    azure_openai_embedding_deployment_name: Optional[str] = Field(
-        default=None, alias="AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME"
-    )
 
     # Azure AI Search
     azure_search_endpoint: str = Field(..., alias="AZURE_SEARCH_ENDPOINT")
