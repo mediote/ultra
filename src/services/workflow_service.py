@@ -60,7 +60,7 @@ class WorkflowService:
         supervisor, agents = self._get_agents()
 
         def termination_condition(messages):
-            """Termina quando o supervisor diz TERMINATE ou detecta loop"""
+            """Termina quando o supervisor diz TERMINATE e não há nova mensagem do usuário"""
             if len(messages) < 2:
                 return False
 
@@ -71,22 +71,38 @@ class WorkflowService:
                 and hasattr(last_message, "text")
             ):
                 text = getattr(last_message, "text", "")
-                # Verifica se contém NEXT_SPEAKER: TERMINATE explicitamente
                 if "NEXT_SPEAKER: TERMINATE" in text:
+                    # Verifica se há uma mensagem do usuário ANTES da última mensagem do supervisor
+                    # Se houver, não deve terminar (o usuário fez uma nova pergunta)
+                    if len(messages) >= 2:
+                        # Pega a mensagem antes da última (que é do supervisor)
+                        message_before_supervisor = messages[-2]
+                        if getattr(message_before_supervisor, "role", None) == Role.USER:
+                            # Há uma mensagem do usuário antes do supervisor terminar
+                            # Isso significa que o usuário fez uma nova pergunta
+                            return False
+                    
+                    # Não há mensagem do usuário antes do supervisor terminar
+                    # Pode terminar
                     return True
 
-            # Detecta loop: mesmo agente especializado 2+ vezes seguidas
+            # Detecta loop: mesmo agente especializado 3+ vezes seguidas
             assistants = [
                 getattr(msg, "author_name", None)
-                for msg in messages[-5:]
+                for msg in messages[-7:]
                 if getattr(msg, "role", None) == Role.ASSISTANT
             ]
 
-            if len(assistants) >= 2:
+            if len(assistants) >= 3:
                 non_supervisor = [a for a in assistants if a and a != "Supervisor"]
-                if len(non_supervisor) >= 2:
-                    for i in range(len(non_supervisor) - 1):
-                        if non_supervisor[i] == non_supervisor[i + 1]:
+                if len(non_supervisor) >= 3:
+                    # Verifica se o mesmo agente não-supervisor aparece 3 vezes seguidas
+                    for i in range(len(non_supervisor) - 2):
+                        if (
+                            non_supervisor[i]
+                            == non_supervisor[i + 1]
+                            == non_supervisor[i + 2]
+                        ):
                             return True
 
             return False

@@ -9,20 +9,16 @@ from agent_framework import ChatAgent
 from agent_framework.azure import AzureOpenAIChatClient
 from azure.identity import AzureCliCredential
 
-from src.config import (
-    AZURE_OPENAI_API_KEY,
-    AZURE_OPENAI_API_VERSION,
-    AZURE_OPENAI_DEPLOYMENT_NAME,
-    AZURE_OPENAI_ENDPOINT,
-    AZURE_SEARCH_INDEX,
-    PROMPTS_DIR,
-)
+from src.core.settings import get_settings
 from src.tools.search_vector_index import create_search_tool
+
+# Obtém as configurações
+settings = get_settings()
 
 
 def load_prompt(filename: str) -> str:
     """Carrega um prompt de um arquivo .md"""
-    prompt_path = PROMPTS_DIR / filename
+    prompt_path = settings.prompts_dir / filename
     if prompt_path.exists():
         with open(prompt_path, "r", encoding="utf-8") as f:
             content = f.read()
@@ -39,17 +35,17 @@ def load_prompt(filename: str) -> str:
 
 def create_chat_client() -> AzureOpenAIChatClient:
     """Cria o cliente Azure OpenAI usando API key ou AzureCliCredential como fallback"""
-    if not AZURE_OPENAI_ENDPOINT:
+    if not settings.azure_openai_endpoint:
         raise ValueError("AZURE_OPENAI_ENDPOINT não configurado no arquivo .env")
 
     # Remove barra final do endpoint se houver
-    endpoint = AZURE_OPENAI_ENDPOINT.rstrip("/")
+    endpoint = settings.azure_openai_endpoint.rstrip("/")
 
     return AzureOpenAIChatClient(
         endpoint=endpoint,
-        api_version=AZURE_OPENAI_API_VERSION,
-        deployment_name=AZURE_OPENAI_DEPLOYMENT_NAME,
-        api_key=AZURE_OPENAI_API_KEY,
+        api_version=settings.azure_openai_api_version,
+        deployment_name=settings.azure_openai_deployment_name,
+        api_key=settings.azure_openai_api_key,
     )
 
 
@@ -69,7 +65,7 @@ def create_ssma_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
     prompt = load_prompt("ssma.md")
     # Cria uma tool específica para SSMA com o índice já configurado
     search_ssma_tool = create_search_tool(
-        index_name=AZURE_SEARCH_INDEX,
+        index_name=settings.azure_search_index,
         tool_name="search_ssma_docs",
         description="Search SSMA documents using Azure AI Search (lexical / hybrid ready).",
     )
@@ -87,7 +83,7 @@ def create_esg_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
     prompt = load_prompt("esg.md")
 
     search_esg_tool = create_search_tool(
-        index_name=AZURE_SEARCH_INDEX,
+        index_name=settings.azure_search_index,
         tool_name="ragesg",
         description="Search ESG documents using Azure AI Search (lexical / hybrid ready).",
     )

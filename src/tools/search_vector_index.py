@@ -9,18 +9,18 @@ from agent_framework import tool
 from azure.core.credentials import AzureKeyCredential
 from azure.search.documents import SearchClient
 
-from src.config import (
-    AZURE_SEARCH_API_KEY,
-    AZURE_SEARCH_ENDPOINT,
-)
+from src.core.settings import get_settings
+
+# Obtém as configurações
+settings = get_settings()
 
 
 def _get_search_client(index_name: str) -> SearchClient:
     """Cria e retorna o cliente do Azure Search para um índice específico"""
     return SearchClient(
-        endpoint=AZURE_SEARCH_ENDPOINT,
+        endpoint=settings.azure_search_endpoint,
         index_name=index_name,
-        credential=AzureKeyCredential(AZURE_SEARCH_API_KEY),
+        credential=AzureKeyCredential(settings.azure_search_api_key),
     )
 
 
