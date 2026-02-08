@@ -96,73 +96,73 @@ stages:
         scriptType: bash
         scriptLocation: inlineScript
         inlineScript: |
+          # Obter ACR server URL correto e construir IMAGE_TAG
           if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
-            IMAGE_TAG="$(ACR_SERVER_URL):latest"
+            ACR_SERVER=$(echo "$(ACR_SERVER_URL)" | cut -d'/' -f1)
+            IMAGE_TAG="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):latest"
           else
-            IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):latest"
+            ACR_SERVER="$(ACR_NAME).azurecr.io"
+            IMAGE_TAG="$ACR_SERVER/$(ACR_REPOSITORY_NAME):latest"
           fi
           
+          echo "ACR Server: $ACR_SERVER"
           echo "Updating Container App with image: $IMAGE_TAG"
           
-          # Verificar imagem atual antes do update
-          CURRENT_IMAGE=$(az containerapp show \
+          # Garantir que o Container App tem Managed Identity (idempotente)
+          echo "Ensuring Managed Identity is assigned..."
+          az containerapp identity assign \
             --name $(CONTAINER_APP_NAME) \
             --resource-group $(RESOURCE_GROUP_NAME) \
-            --query "properties.template.containers[0].image" \
+            --system-assigned || true
+          
+          # Obter o principal ID da Managed Identity
+          PRINCIPAL_ID=$(az containerapp identity show \
+            --name $(CONTAINER_APP_NAME) \
+            --resource-group $(RESOURCE_GROUP_NAME) \
+            --query "principalId" \
             --output tsv)
-          echo "Current image: $CURRENT_IMAGE"
           
-          # Atualizar imagem primeiro
+          if [ -n "$PRINCIPAL_ID" ]; then
+            # Obter subscription ID atual
+            SUBSCRIPTION_ID=$(az account show --query id --output tsv)
+            
+            # Dar permissão AcrPull para a Managed Identity no ACR (idempotente)
+            echo "Granting AcrPull permission to Managed Identity..."
+            az role assignment create \
+              --role AcrPull \
+              --assignee $PRINCIPAL_ID \
+              --scope /subscriptions/$SUBSCRIPTION_ID/resourceGroups/$(RESOURCE_GROUP_NAME)/providers/Microsoft.ContainerRegistry/registries/$(ACR_NAME) \
+              || echo "Role assignment may already exist"
+            
+            # Configurar o registry no Container App usando Managed Identity (idempotente)
+            echo "Configuring registry in Container App..."
+            az containerapp registry set \
+              --name $(CONTAINER_APP_NAME) \
+              --resource-group $(RESOURCE_GROUP_NAME) \
+              --server $ACR_SERVER \
+              --identity system || echo "Registry may already be configured"
+          fi
+          
+          # Atualizar imagem e variáveis de ambiente em um único comando
+          # O Container Apps criará uma nova revisão automaticamente quando a imagem mudar
+          echo "Updating Container App..."
           az containerapp update \
             --name $(CONTAINER_APP_NAME) \
             --resource-group $(RESOURCE_GROUP_NAME) \
-            --image $IMAGE_TAG
-          
-          # Configurar variáveis de ambiente separadamente
-          az containerapp update \
-            --name $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
+            --image $IMAGE_TAG \
             --set-env-vars \
               AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
               AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
               AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
               AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
+              AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME="$(AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME)" \
+              AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
+              AZURE_SEARCH_INDEX="$(AZURE_SEARCH_INDEX)" \
+              AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
+              AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
               API_HOST="0.0.0.0" \
-              API_PORT="8000"
+              API_PORT="8000" \
+            --no-wait
           
-          # Configurar ingress (target-port) separadamente
-          az containerapp update \
-            --name $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --set \
-              properties.configuration.ingress.targetPort=8000 \
-              properties.configuration.ingress.external=true
-          
-          echo "Waiting for new revision to be created..."
-          sleep 30
-          
-          # Verificar nova revisão criada
-          LATEST_REVISION=$(az containerapp revision list \
-            --name $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --query "[0].name" \
-            --output tsv)
-          
-          UPDATED_IMAGE=$(az containerapp show \
-            --name $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --query "properties.template.containers[0].image" \
-            --output tsv)
-          
-          # Verificar variáveis de ambiente na nova revisão
-          echo "Checking environment variables in latest revision..."
-          az containerapp revision show \
-            --name $LATEST_REVISION \
-            --app $(CONTAINER_APP_NAME) \
-            --resource-group $(RESOURCE_GROUP_NAME) \
-            --query "properties.template.containers[0].env" \
-            --output table
-          
-          echo "New revision created: $LATEST_REVISION"
-          echo "Updated image: $UPDATED_IMAGE"
-          echo "Container App updated successfully"
+          echo "Container App update initiated successfully"
+          echo "A new revision will be created automatically by Container Apps when the image changes"
