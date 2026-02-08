@@ -61,33 +61,31 @@ stages:
             scriptType: bash
             scriptLocation: inlineScript
             inlineScript: |
-              # Usar latest para atualizar
+              # Usar Build.BuildId para garantir nova revisão
               if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
-                IMAGE_TAG="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):latest"
+                IMAGE_TAG="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
               else
-                IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):latest"
+                IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
               fi
               
               echo "Updating Container App with image: $IMAGE_TAG"
               
-              # Construir lista de variáveis de ambiente
+              # Atualizar imagem e variáveis de ambiente
               # Azure DevOps expande $(VAR) antes do script executar
-              # Se a variável não existir no Variable Group, ela fica vazia
-              ENV_VARS="AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT) AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME) AZURE_OPENAI_API_VERSION=$(AZURE_OPENAI_API_VERSION) AZURE_OPENAI_API_KEY=$(AZURE_OPENAI_API_KEY) AZURE_SEARCH_ENDPOINT=$(AZURE_SEARCH_ENDPOINT) AZURE_SEARCH_API_KEY=$(AZURE_SEARCH_API_KEY) API_HOST=0.0.0.0 API_PORT=8000"
-              
-              # Adicionar variáveis opcionais apenas se definidas
-              SEARCH_TOP_K=$(AZURE_SEARCH_TOP_K)
-              if [ -n "$SEARCH_TOP_K" ]; then
-                ENV_VARS="$ENV_VARS AZURE_SEARCH_TOP_K=$SEARCH_TOP_K"
-              else
-                ENV_VARS="$ENV_VARS AZURE_SEARCH_TOP_K=5"
-              fi
-              
               az containerapp update \
                 --name $(CONTAINER_APP_NAME) \
                 --resource-group $(RESOURCE_GROUP_NAME) \
                 --image $IMAGE_TAG \
-                --set-env-vars $ENV_VARS \
+                --set-env-vars \
+                  AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
+                  AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
+                  AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
+                  AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
+                  AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
+                  AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
+                  AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K:-5)" \
+                  API_HOST="0.0.0.0" \
+                  API_PORT="8000" \
                 --no-wait
               
               echo "Container App update initiated successfully"
