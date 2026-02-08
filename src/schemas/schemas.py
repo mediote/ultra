@@ -14,6 +14,9 @@ class WorkflowRequest(BaseModel):
     author_name: Optional[str] = Field(
         None, description="Nome do autor da mensagem (opcional, para primeira mensagem)"
     )
+    thread_id: Optional[str] = Field(
+        None, description="ID da thread para continuar conversa (opcional, cria nova thread se não fornecido)"
+    )
     stream: bool = Field(
         default=False, description="Se deve retornar streaming de eventos"
     )
@@ -24,6 +27,7 @@ class WorkflowResponse(BaseModel):
 
     conversation: List[dict] = Field(..., description="Lista de mensagens da conversa")
     status: str = Field(default="completed", description="Status da execução")
+    thread_id: Optional[str] = Field(None, description="ID da thread da conversa")
 
 
 class AgentMessage(BaseModel):

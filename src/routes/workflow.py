@@ -18,8 +18,10 @@ router = APIRouter(prefix="/workflow", tags=["workflow"])
 @router.post("/run", response_model=WorkflowResponse)
 async def run_workflow(request: WorkflowRequest):
     """Executa o workflow com a mensagem do usuário"""
-    conversation = await workflow_service.run_workflow(
-        request.message, author_name=request.author_name
+    conversation, thread_id = await workflow_service.run_workflow(
+        request.message, 
+        author_name=request.author_name,
+        thread_id=request.thread_id
     )
 
     conversation_dict = [
@@ -31,7 +33,11 @@ async def run_workflow(request: WorkflowRequest):
         for msg in conversation
     ]
 
-    return WorkflowResponse(conversation=conversation_dict, status="completed")
+    return WorkflowResponse(
+        conversation=conversation_dict, 
+        status="completed",
+        thread_id=thread_id
+    )
 
 
 @router.post("/run/stream")
@@ -49,7 +55,9 @@ async def run_workflow_stream(request: WorkflowRequest):
     async def generate():
         try:
             async for event in workflow_service.run_workflow_stream(
-                request.message, author_name=request.author_name
+                request.message, 
+                author_name=request.author_name,
+                thread_id=request.thread_id
             ):
                 if isinstance(event, AgentRunUpdateEvent):
                     # Formata evento de atualização do agente

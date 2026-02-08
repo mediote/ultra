@@ -2,12 +2,7 @@
 Serviço de criação e gerenciamento de agentes
 """
 
-from pathlib import Path
-from typing import Optional
-
-from agent_framework import ChatAgent
-from agent_framework.azure import AzureOpenAIChatClient
-from azure.identity import AzureCliCredential
+from agent_framework.azure import AzureOpenAIResponsesClient
 
 from src.core.settings import get_settings
 from src.tools.search_vector_index import create_search_tool
@@ -33,34 +28,38 @@ def load_prompt(filename: str) -> str:
         raise FileNotFoundError(f"Prompt file not found: {prompt_path}")
 
 
-def create_chat_client() -> AzureOpenAIChatClient:
-    """Cria o cliente Azure OpenAI usando API key ou AzureCliCredential como fallback"""
+def create_responses_client() -> AzureOpenAIResponsesClient:
+    """Cria o cliente Azure OpenAI Responses usando API key"""
     if not settings.azure_openai_endpoint:
         raise ValueError("AZURE_OPENAI_ENDPOINT não configurado no arquivo .env")
+
+    if not settings.azure_openai_api_key:
+        raise ValueError("AZURE_OPENAI_API_KEY não configurado no arquivo .env")
 
     # Remove barra final do endpoint se houver
     endpoint = settings.azure_openai_endpoint.rstrip("/")
 
-    return AzureOpenAIChatClient(
+    # API version deve ser "preview" para Responses API
+    api_version = settings.azure_openai_api_version
+
+    return AzureOpenAIResponsesClient(
         endpoint=endpoint,
-        api_version=settings.azure_openai_api_version,
         deployment_name=settings.azure_openai_deployment_name,
+        api_version=api_version,
         api_key=settings.azure_openai_api_key,
     )
 
 
-def create_supervisor_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
+def create_supervisor_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente supervisor/orquestrador"""
     prompt = load_prompt("supervisor.md")
-    return ChatAgent(
+    return responses_client.as_agent(
         name="Supervisor",
-        description="Agente orquestrador responsável por direcionar perguntas para agentes especializados",
         instructions=prompt,
-        chat_client=chat_client,
     )
 
 
-def create_ssma_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
+def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em SSMA"""
     prompt = load_prompt("ssma.md")
     # Cria uma tool específica para SSMA com o índice já configurado
@@ -69,16 +68,14 @@ def create_ssma_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
         tool_name="search_ssma_docs",
         description="Search SSMA documents using Azure AI Search (lexical / hybrid ready).",
     )
-    return ChatAgent(
+    return responses_client.as_agent(
         name="Agente_SSMA",
-        description="Agente especializado em Segurança, Saúde e Meio Ambiente",
         instructions=prompt,
-        chat_client=chat_client,
         tools=[search_ssma_tool],
     )
 
 
-def create_esg_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
+def create_esg_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em ESG"""
     prompt = load_prompt("esg.md")
 
@@ -88,32 +85,26 @@ def create_esg_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
         description="Search ESG documents using Azure AI Search (lexical / hybrid ready).",
     )
 
-    return ChatAgent(
+    return responses_client.as_agent(
         name="Agente_ESG",
-        description="Agente especializado em ESG (Environmental, Social and Governance)",
         instructions=prompt,
-        chat_client=chat_client,
         tools=[search_esg_tool],
     )
 
 
-def create_juridico_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
+def create_juridico_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em Jurídico"""
     prompt = load_prompt("juridico.md")
-    return ChatAgent(
+    return responses_client.as_agent(
         name="Agente_Juridico",
-        description="Agente especializado em questões jurídicas",
         instructions=prompt,
-        chat_client=chat_client,
     )
 
 
-def create_snow_agent(chat_client: AzureOpenAIChatClient) -> ChatAgent:
+def create_snow_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em SNOW (ServiceNow)"""
     prompt = load_prompt("snow.md")
-    return ChatAgent(
+    return responses_client.as_agent(
         name="Agente_SNOW",
-        description="Agente especializado em ServiceNow e processos de TI",
         instructions=prompt,
-        chat_client=chat_client,
     )
