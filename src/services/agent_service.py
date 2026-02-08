@@ -62,9 +62,11 @@ def create_supervisor_agent(responses_client: AzureOpenAIResponsesClient):
 def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em SSMA"""
     prompt = load_prompt("ssma.md")
+    # Índice fixo para SSMA
+    INDEX_NAME_SSMA = "rag-1770373640359"  # TODO: Atualizar com o índice correto do SSMA
     # Cria uma tool específica para SSMA com o índice já configurado
     search_ssma_tool = create_search_tool(
-        index_name=settings.azure_search_index,
+        index_name=INDEX_NAME_SSMA,
         tool_name="search_ssma_docs",
         description="Search SSMA documents using Azure AI Search (lexical / hybrid ready).",
     )
@@ -78,9 +80,11 @@ def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
 def create_esg_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em ESG"""
     prompt = load_prompt("esg.md")
+    # Índice fixo para ESG
+    INDEX_NAME_ESG = "rag-1770373640359"  # TODO: Atualizar com o índice correto do ESG
 
     search_esg_tool = create_search_tool(
-        index_name=settings.azure_search_index,
+        index_name=INDEX_NAME_ESG,
         tool_name="ragesg",
         description="Search ESG documents using Azure AI Search (lexical / hybrid ready).",
     )

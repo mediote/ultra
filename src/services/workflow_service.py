@@ -48,7 +48,7 @@ class WorkflowService:
             # Cria o Supervisor como orquestrador
             self._supervisor = create_supervisor_agent(responses_client)
 
-            # Cria os agentes especializados
+            # Cria os agentes especializados (cada agente tem seu índice fixo no código)
             self._agents = {
                 "Agente_SSMA": create_ssma_agent(responses_client),
                 "Agente_ESG": create_esg_agent(responses_client),

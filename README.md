@@ -68,9 +68,10 @@ AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME=text-embedding-ada-002
 
 # Azure AI Search
 AZURE_SEARCH_ENDPOINT=https://seu-recurso.search.windows.net
-AZURE_SEARCH_INDEX=nome-do-indice
 AZURE_SEARCH_API_KEY=sua-chave-api
 AZURE_SEARCH_TOP_K=5
+
+# Nota: Os índices específicos de cada agente estão configurados diretamente no código
 ```
 
 ## 🚀 Uso

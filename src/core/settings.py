@@ -32,7 +32,6 @@ class Settings(BaseSettings):
 
     # Azure AI Search
     azure_search_endpoint: str = Field(..., alias="AZURE_SEARCH_ENDPOINT")
-    azure_search_index: str = Field(..., alias="AZURE_SEARCH_INDEX")
     azure_search_api_key: str = Field(..., alias="AZURE_SEARCH_API_KEY")
     azure_search_top_k: int = Field(default=5, alias="AZURE_SEARCH_TOP_K")
 
