@@ -295,17 +295,26 @@ class WorkflowService:
         """Retorna informações sobre os agentes disponíveis"""
         supervisor, agents = self._get_agents()
 
+        # Descrições padrão para cada agente
+        default_descriptions = {
+            "Supervisor": "Orquestrador que direciona perguntas para os agentes especializados apropriados",
+            "Agente_SSMA": "Agente especializado em Segurança, Saúde e Meio Ambiente. Consulta base de conhecimento corporativa via RAG.",
+            "Agente_ESG": "Agente especializado em Environmental, Social and Governance. Consulta base de conhecimento corporativa via RAG.",
+            "Agente_Juridico": "Agente especializado em questões legais, contratuais e de conformidade",
+            "Agente_SNOW": "Agente especializado em ServiceNow e processos de TI",
+        }
+
         agents_info = {
             "Supervisor": {
                 "name": supervisor.name,
-                "description": supervisor.description,
+                "description": getattr(supervisor, "description", None) or default_descriptions.get("Supervisor", "Agente supervisor"),
             }
         }
 
         for name, agent in agents.items():
             agents_info[name] = {
                 "name": agent.name,
-                "description": agent.description,
+                "description": getattr(agent, "description", None) or default_descriptions.get(name, f"Agente {name}"),
             }
 
         return agents_info
