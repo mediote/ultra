@@ -63,11 +63,10 @@ def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em SSMA"""
     prompt = load_prompt("ssma.md")
     # Índice fixo para SSMA
-    INDEX_NAME_SSMA = "rag-1770373640359"  # TODO: Atualizar com o índice correto do SSMA
-    # Cria uma tool específica para SSMA com o índice já configurado
+    INDEX_NAME = "ragssma"
     search_ssma_tool = create_search_tool(
-        index_name=INDEX_NAME_SSMA,
-        tool_name="search_ssma_docs",
+        index_name=INDEX_NAME,
+        tool_name="ragssma",
         description="Search SSMA documents using Azure AI Search (lexical / hybrid ready).",
     )
     return responses_client.as_agent(
@@ -80,28 +79,28 @@ def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
 def create_esg_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em ESG"""
     prompt = load_prompt("esg.md")
-    # Índice fixo para ESG
-    INDEX_NAME_ESG = "rag-1770373640359"  # TODO: Atualizar com o índice correto do ESG
-
-    search_esg_tool = create_search_tool(
-        index_name=INDEX_NAME_ESG,
-        tool_name="ragesg",
-        description="Search ESG documents using Azure AI Search (lexical / hybrid ready).",
-    )
 
     return responses_client.as_agent(
         name="Agente_ESG",
         instructions=prompt,
-        tools=[search_esg_tool],
     )
 
 
 def create_juridico_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em Jurídico"""
     prompt = load_prompt("juridico.md")
+    # Índice fixo para Jurídico
+    INDEX_NAME = "ragjuridico"
+
+    search_juridico_tool = create_search_tool(
+        index_name=INDEX_NAME,
+        tool_name="ragjuridico",
+        description="Search Jurídico documents using Azure AI Search (lexical / hybrid ready).",
+    )
     return responses_client.as_agent(
         name="Agente_Juridico",
         instructions=prompt,
+        tools=[search_juridico_tool],
     )
 
 
