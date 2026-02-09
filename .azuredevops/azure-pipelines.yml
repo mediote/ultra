@@ -60,7 +60,20 @@ stages:
                 IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):45"
               fi
               
-              echo "Updating Container App with image: $IMAGE_TAG"
+              echo "=========================================="
+              echo "Container App: $(CONTAINER_APP_NAME)"
+              echo "Resource Group: $(RESOURCE_GROUP_NAME)"
+              echo "Target Image: $IMAGE_TAG"
+              echo "=========================================="
+              
+              echo "Current active revision:"
+              az containerapp revision list \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --query "[?properties.active==\`true\`].{name:name,image:properties.template.containers[0].image}" \
+                --output table
+              
+              echo "Updating Container App..."
               
               az containerapp update \
                 --name $(CONTAINER_APP_NAME) \
@@ -75,7 +88,13 @@ stages:
                   AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
                   AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
                   API_HOST="0.0.0.0" \
-                  API_PORT="8000" \
-                --no-wait
+                  API_PORT="8000"
               
-              echo "Container App update initiated successfully"
+              echo "New active revision:"
+              az containerapp revision list \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --query "[?properties.active==\`true\`].{name:name,image:properties.template.containers[0].image}" \
+                --output table
+              
+              echo "Container App updated successfully"
