@@ -13,7 +13,7 @@ variables:
 
 stages:
 - stage: Build
-  displayName: "Build Image"
+  displayName: "Build"
   jobs:
   - job: BuildImage
     pool:
@@ -47,29 +47,16 @@ stages:
         - checkout: none
 
         - task: AzureCLI@2
-          displayName: "Create New Revision"
+          displayName: "Update Container App"
           inputs:
             azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
             scriptType: bash
             scriptLocation: inlineScript
             inlineScript: |
-              # Obter o registry server correto configurado no Container App
-              REGISTRY_SERVER=$(az containerapp show \
-                --name $(CONTAINER_APP_NAME) \
-                --resource-group $(RESOURCE_GROUP_NAME) \
-                --query "properties.configuration.registries[0].server" \
-                --output tsv 2>/dev/null)
+              IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+              echo "Updating Container App with image: $IMAGE_TAG"
               
-              if [ -z "$REGISTRY_SERVER" ] || [ "$REGISTRY_SERVER" == "None" ]; then
-                # Se não encontrar, usar o formato padrão do ACR
-                REGISTRY_SERVER="$(ACR_NAME).azurecr.io"
-              fi
-              
-              IMAGE_TAG="$REGISTRY_SERVER/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
-              echo "Using registry: $REGISTRY_SERVER"
-              echo "Image tag: $IMAGE_TAG"
-              
-              az containerapp revision copy \
+              az containerapp update \
                 --name $(CONTAINER_APP_NAME) \
                 --resource-group $(RESOURCE_GROUP_NAME) \
                 --image $IMAGE_TAG \
@@ -82,5 +69,8 @@ stages:
                   AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
                   AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
                   API_HOST="0.0.0.0" \
-                  API_PORT="8000"
+                  API_PORT="8000" \
+                --no-wait
+              
+              echo "Container App update initiated (no-wait mode)"
 
