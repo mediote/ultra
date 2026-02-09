@@ -72,20 +72,21 @@ stages:
               
               # Atualizar imagem e variáveis de ambiente
               # Azure DevOps expande $(VAR) antes do script executar
+              # Todas as variáveis devem estar definidas no Variable Group 'dev'
               az containerapp update \
                 --name $(CONTAINER_APP_NAME) \
                 --resource-group $(RESOURCE_GROUP_NAME) \
                 --image $IMAGE_TAG \
                 --set-env-vars \
-                  AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
-                  AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-                  AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
-                  AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
-                  AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
-                  AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
-                  AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K:-5)" \
-                  API_HOST="0.0.0.0" \
-                  API_PORT="8000" \
+                  "AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT)" \
+                  "AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
+                  "AZURE_OPENAI_API_VERSION=$(AZURE_OPENAI_API_VERSION)" \
+                  "AZURE_OPENAI_API_KEY=$(AZURE_OPENAI_API_KEY)" \
+                  "AZURE_SEARCH_ENDPOINT=$(AZURE_SEARCH_ENDPOINT)" \
+                  "AZURE_SEARCH_API_KEY=$(AZURE_SEARCH_API_KEY)" \
+                  "AZURE_SEARCH_TOP_K=$(AZURE_SEARCH_TOP_K)" \
+                  "API_HOST=0.0.0.0" \
+                  "API_PORT=8000" \
                 --no-wait
               
               echo "Container App update initiated successfully"
