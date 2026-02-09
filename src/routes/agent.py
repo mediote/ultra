@@ -27,6 +27,7 @@ router = APIRouter(prefix="/agent", tags=["agent"])
     - Agente_ESG: Environmental, Social and Governance (com RAG)
     - Agente_Juridico: Questões legais e contratuais
     - Agente_SNOW: ServiceNow e processos de TI
+    - Agente_GMO: Gestão de Mudanças Organizacionais (com RAG)
     """,
     response_description="Lista de agentes disponíveis com suas informações",
     responses={
@@ -76,6 +77,7 @@ async def list_agents():
     - `Agente_ESG`
     - `Agente_Juridico`
     - `Agente_SNOW`
+    - `Agente_GMO`
     
     Use o endpoint `/agent` (sem parâmetro) para listar todos os agentes disponíveis.
     """,
