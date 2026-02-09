@@ -9,7 +9,7 @@ from src.routes import agent, health, workflow
 
 # Cria a aplicação FastAPI
 app = FastAPI(
-    title="Ultragaz Hub de Demandas - Orchestration Agent",
+    title="Hub de Demandas - Agent",
     description="""
     API de orquestração de agentes especializados para a Ultragaz.
     
