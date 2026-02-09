@@ -87,14 +87,46 @@ stages:
                 exit 0
               fi
               
+              # Aguardar que qualquer operação em progresso termine
+              echo "Checking provisioning state..."
+              for i in {1..30}; do
+                STATE=$(az containerapp show \
+                  --name $(CONTAINER_APP_NAME) \
+                  --resource-group $(RESOURCE_GROUP_NAME) \
+                  --query "properties.provisioningState" \
+                  --output tsv 2>/dev/null || echo "Succeeded")
+                
+                if [ "$STATE" = "Succeeded" ]; then
+                  echo "Container App is ready. Proceeding with update..."
+                  break
+                fi
+                
+                echo "Waiting for provisioning to complete... ($i/30) Current state: $STATE"
+                sleep 10
+              done
+              
               echo "Step 1: Updating Container App image..."
               az containerapp update \
                 --name $(CONTAINER_APP_NAME) \
                 --resource-group $(RESOURCE_GROUP_NAME) \
                 --image $IMAGE_TAG
               
-              echo "Waiting for revision to be created..."
-              sleep 15
+              echo "Waiting for image update to complete..."
+              for i in {1..30}; do
+                STATE=$(az containerapp show \
+                  --name $(CONTAINER_APP_NAME) \
+                  --resource-group $(RESOURCE_GROUP_NAME) \
+                  --query "properties.provisioningState" \
+                  --output tsv 2>/dev/null || echo "Succeeded")
+                
+                if [ "$STATE" = "Succeeded" ]; then
+                  echo "Image update completed. Proceeding with env vars..."
+                  break
+                fi
+                
+                echo "Waiting for image update... ($i/30) Current state: $STATE"
+                sleep 10
+              done
               
               echo "Step 2: Updating environment variables..."
               az containerapp update \
