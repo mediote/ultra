@@ -50,38 +50,6 @@ stages:
     - checkout: none
 
     - task: AzureCLI@2
-      displayName: "Ensure Registry Config"
-      inputs:
-        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-        scriptType: bash
-        scriptLocation: inlineScript
-        inlineScript: |
-          set +e
-          
-          echo "Ensuring Managed Identity..."
-          az containerapp identity assign \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --system-assigned 2>&1 | grep -v "already assigned" || true
-          
-          REGISTRY_EXISTS=$(az containerapp registry list \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --query "[?server=='$(ACR_NAME).azurecr.io']" \
-            --output tsv 2>/dev/null || echo "")
-          
-          if [ -z "$REGISTRY_EXISTS" ]; then
-            echo "Configuring registry..."
-            az containerapp registry set \
-              --name "$(CONTAINER_APP_NAME)" \
-              --resource-group "$(RESOURCE_GROUP_NAME)" \
-              --server "$(ACR_NAME).azurecr.io" \
-              --identity system 2>&1 || echo "Registry config may need manual setup"
-          else
-            echo "Registry already configured."
-          fi
-
-    - task: AzureCLI@2
       displayName: "Deploy Container App"
       inputs:
         azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
