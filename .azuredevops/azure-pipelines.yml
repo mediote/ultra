@@ -39,34 +39,43 @@ stages:
 - stage: Deploy
   displayName: "Deploy"
   # dependsOn: Build
-  variables:
-    IMAGE_TAG: "$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):45"
-
   jobs:
-  - job: DeployContainerApp
-    pool:
-      vmImage: ubuntu-latest
-    steps:
-    - checkout: none
-
-    - task: AzureCLI@2
-      displayName: "Deploy Container App"
-      inputs:
-        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-        scriptType: bash
-        scriptLocation: inlineScript
-        inlineScript: |
-          az containerapp update \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --image "$(IMAGE_TAG)" \
-            --set-env-vars \
-              AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
-              AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-              AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
-              AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
-              AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
-              AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
-              AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
-              API_HOST="0.0.0.0" \
-              API_PORT="8000"
+    - job: DeployContainerApp
+      displayName: "Update Container App"
+      pool:
+        vmImage: ubuntu-latest
+      steps:
+        - checkout: none
+        - task: AzureCLI@2
+          displayName: "Update Container App"
+          inputs:
+            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+            scriptType: bash
+            scriptLocation: inlineScript
+            inlineScript: |
+              # Usar tag fixa já que Build está comentado
+              if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
+                IMAGE_TAG="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):45"
+              else
+                IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):45"
+              fi
+              
+              echo "Updating Container App with image: $IMAGE_TAG"
+              
+              az containerapp update \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --image $IMAGE_TAG \
+                --set-env-vars \
+                  AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
+                  AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
+                  AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
+                  AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
+                  AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
+                  AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
+                  AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
+                  API_HOST="0.0.0.0" \
+                  API_PORT="8000" \
+                --no-wait
+              
+              echo "Container App update initiated successfully"
