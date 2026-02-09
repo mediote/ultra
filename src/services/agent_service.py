@@ -124,10 +124,10 @@ def create_gmo_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em GMO (Gestão de Mudanças Organizacionais)"""
     prompt = load_prompt("gmo.md")
     # Índice fixo para GMO
-    INDEX_NAME = "ragmgmo"
+    INDEX_NAME = "raggmo"
     search_gmo_tool = create_search_tool(
         index_name=INDEX_NAME,
-        tool_name="ragmgmo",
+        tool_name="raggmo",
         description="Search GMO documents using Azure AI Search (lexical / hybrid ready).",
     )
     return responses_client.as_agent(
