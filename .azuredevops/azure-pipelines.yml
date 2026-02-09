@@ -53,7 +53,19 @@ stages:
             scriptType: bash
             scriptLocation: inlineScript
             inlineScript: |
-              IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+              # Obter o registry server correto configurado no Container App
+              REGISTRY_SERVER=$(az containerapp show \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --query "properties.configuration.registries[0].server" \
+                --output tsv 2>/dev/null)
+              
+              if [ -z "$REGISTRY_SERVER" ] || [ "$REGISTRY_SERVER" == "None" ]; then
+                REGISTRY_SERVER="$(ACR_NAME).azurecr.io"
+              fi
+              
+              IMAGE_TAG="$REGISTRY_SERVER/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+              echo "Using registry: $REGISTRY_SERVER"
               echo "Updating Container App with image: $IMAGE_TAG"
               
               az containerapp update \
@@ -69,8 +81,7 @@ stages:
                   AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
                   AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
                   API_HOST="0.0.0.0" \
-                  API_PORT="8000" \
-                --no-wait
+                  API_PORT="8000"
               
-              echo "Container App update initiated (no-wait mode)"
+              echo "Container App updated successfully"
 
