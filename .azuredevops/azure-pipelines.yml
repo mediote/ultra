@@ -29,50 +29,12 @@ stages:
             scriptType: bash
             scriptLocation: inlineScript
             inlineScript: |
-              set -e
-
-              # echo "Detecting agent public IP..."
-              # AGENT_IP=$(curl -s https://api64.ipify.org)
-              # echo "Agent IP: $AGENT_IP"
-
-              # echo "Allowing agent IP in ACR firewall..."
-              # az acr network-rule add \
-              #   --name $(ACR_NAME) \
-              #   --ip-address $AGENT_IP
-
-              # echo "Waiting for firewall propagation..."
-              # sleep 60
-
-              echo "Logging into ACR..."
               az acr login --name $(ACR_NAME)
-
-              IMAGE_TAG="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
-              IMAGE_LATEST="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):latest"
-
-              echo "Building image..."
-              docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
-
-              echo "Pushing image..."
+              
+              IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+              
+              docker build -t $IMAGE_TAG .
               docker push $IMAGE_TAG
-              docker push $IMAGE_LATEST
-
-              # echo "Removing agent IP from ACR firewall..."
-              # az acr network-rule remove \
-              #   --name $(ACR_NAME) \
-              #   --ip-address $AGENT_IP
-
-        # - task: AzureCLI@2
-        #   displayName: "ACR firewall cleanup (failsafe)"
-        #   condition: always()
-        #   inputs:
-        #     azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-        #     scriptType: bash
-        #     scriptLocation: inlineScript
-        #     inlineScript: |
-        #       AGENT_IP=$(curl -s https://api64.ipify.org)
-        #       az acr network-rule remove \
-        #         --name $(ACR_NAME) \
-        #         --ip-address $AGENT_IP || true
 - stage: Deploy
   displayName: "Deploy to Azure Container App"
   dependsOn: Build
@@ -83,26 +45,41 @@ stages:
         vmImage: ubuntu-latest
       steps:
         - checkout: none
+        
         - task: AzureCLI@2
-          displayName: "Update Container App"
+          displayName: "Update Environment Variables"
           inputs:
             azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
             scriptType: bash
             scriptLocation: inlineScript
             inlineScript: |
-              # Usar Build.BuildId para garantir nova revisão
-              if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
-                IMAGE_TAG="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
-              else
-                IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
-              fi
-              
-              echo "Updating Container App with image: $IMAGE_TAG"
+              SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)"
+              [ -z "$SEARCH_TOP_K" ] && SEARCH_TOP_K="5"
               
               az containerapp update \
                 --name $(CONTAINER_APP_NAME) \
                 --resource-group $(RESOURCE_GROUP_NAME) \
-                --image $IMAGE_TAG \
-                --no-wait
+                --set-env-vars \
+                  AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
+                  AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
+                  AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
+                  AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
+                  AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
+                  AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
+                  AZURE_SEARCH_TOP_K="$SEARCH_TOP_K" \
+                  API_HOST="0.0.0.0" \
+                  API_PORT="8000"
+        
+        - task: AzureCLI@2
+          displayName: "Update Container Image"
+          inputs:
+            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+            scriptType: bash
+            scriptLocation: inlineScript
+            inlineScript: |
+              IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
               
-              echo "Container App update initiated successfully"
+              az containerapp update \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --image $IMAGE_TAG
