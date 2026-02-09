@@ -24,25 +24,13 @@ stages:
         - checkout: self
 
         - task: AzureCLI@2
-          displayName: "Add Agent IP to ACR and Push Docker Image"
+          displayName: "Build and Push Docker Image to ACR"
           inputs:
             azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
             scriptType: "bash"
             scriptLocation: "inlineScript"
             inlineScript: |
               set -e
-
-              echo "Detecting agent public IP..."
-              AGENT_IP=$(curl -s https://api64.ipify.org)
-              echo "Detected IP: $AGENT_IP"
-
-              echo "Adding IP to ACR firewall..."
-              az acr network-rule add \
-                --name $(ACR_NAME) \
-                --ip-address $AGENT_IP
-
-              echo "Waiting 60 seconds for firewall propagation..."
-              sleep 60
 
               echo "Logging into ACR..."
               az acr login --name $(ACR_NAME)
@@ -61,25 +49,6 @@ stages:
               echo "Pushing Docker image..."
               docker push $IMAGE_TAG
               docker push $IMAGE_LATEST
-
-              echo "Removing agent IP from ACR firewall..."
-              az acr network-rule remove \
-                --name $(ACR_NAME) \
-                --ip-address $AGENT_IP
-
-        - task: AzureCLI@2
-          displayName: "Ensure Agent IP Removal (Failsafe)"
-          condition: always()
-          inputs:
-            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-            scriptType: "bash"
-            scriptLocation: "inlineScript"
-            inlineScript: |
-              AGENT_IP=$(curl -s https://api64.ipify.org)
-              echo "Failsafe cleanup of IP: $AGENT_IP"
-              az acr network-rule remove \
-                --name $(ACR_NAME) \
-                --ip-address $AGENT_IP || true
 
 # =========================
 # DEPLOY
