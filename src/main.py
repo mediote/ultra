@@ -9,9 +9,52 @@ from src.routes import agent, health, workflow
 
 # Cria a aplicação FastAPI
 app = FastAPI(
-    title="Ultragaz Orchestration Agent",
-    description="API de orquestração de agentes Ultragaz com Supervisor e agentes especializados",
+    title="Hub de Demandas - Agent",
+    description="""
+    API de orquestração de agentes especializados para a Ultragaz.
+    
+    ## Funcionalidades
+    
+    * **Workflow de Orquestração**: Sistema de supervisor que roteia perguntas para agentes especializados
+    * **Agentes Especializados**: SSMA, ESG, Jurídico e SNOW
+    * **RAG (Retrieval-Augmented Generation)**: Agentes SSMA e ESG consultam base de conhecimento corporativa
+    * **Conversas Multi-turn**: Suporte a conversas contínuas através de threads
+    * **Streaming**: Respostas em tempo real via Server-Sent Events
+    
+    ## Autenticação
+    
+    Atualmente a API não requer autenticação. Em produção, configure autenticação adequada.
+    
+    ## Agentes Disponíveis
+    
+    * **Supervisor**: Orquestrador que direciona perguntas
+    * **SSMA**: Segurança, Saúde e Meio Ambiente (com RAG)
+    * **ESG**: Environmental, Social and Governance (com RAG)
+    * **Jurídico**: Questões legais e contratuais
+    * **SNOW**: ServiceNow e processos de TI
+    """,
     version="1.0.0",
+    contact={
+        "name": "Ultragaz",
+        "email": "suporte@ultragaz.com.br",
+    },
+    license_info={
+        "name": "Proprietary",
+    },
+    tags_metadata=[
+        {
+            "name": "workflow",
+            "description": "Endpoints para execução de workflows de orquestração de agentes. Permite enviar mensagens e receber respostas dos agentes especializados.",
+        },
+        {
+            "name": "agent",
+            "description": "Endpoints para consultar informações sobre os agentes disponíveis no sistema.",
+        },
+        {
+            "name": "health",
+            "description": "Endpoints de health check e status da aplicação.",
+        },
+    ],
 )
 
 # Configura CORS
@@ -29,9 +72,23 @@ app.include_router(workflow.router)
 app.include_router(agent.router)
 
 
-@app.get("/")
+@app.get(
+    "/",
+    summary="Informações da API",
+    description="Retorna informações básicas sobre a API e endpoints disponíveis.",
+    tags=["root"],
+    response_description="Informações da API incluindo nome, versão e endpoints disponíveis",
+)
 async def root():
-    """Endpoint raiz"""
+    """
+    Endpoint raiz que retorna informações sobre a API.
+    
+    Retorna:
+    - Nome da aplicação
+    - Versão
+    - Descrição
+    - Lista de endpoints disponíveis
+    """
     return {
         "name": "Ultragaz Orchestration Agent",
         "version": "1.0.0",

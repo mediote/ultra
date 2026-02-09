@@ -1,73 +1,192 @@
-# Ultragaz Agents
+# Ultragaz Hub de Demandas - Orchestration Agent
 
-Sistema de agentes especializados com supervisor orquestrador para a Ultragaz.
+Sistema de agentes especializados com supervisor orquestrador utilizando Microsoft Agent Framework e Azure OpenAI Responses API para respostas baseadas em RAG.
 
-## Arquitetura
+## 📋 Índice
 
-```
-Supervisor (Orquestrador)
-    ├── Agente SSMA (Segurança, Saúde e Meio Ambiente)
-    ├── Agente ESG (Environmental, Social and Governance)
-    ├── Agente Jurídico
-    └── Agente SNOW (ServiceNow)
-```
+- [Visão Geral](#visão-geral)
+- [Instalação](#instalação)
+- [Configuração](#configuração)
+- [Uso](#uso)
+- [API e Documentação](#api-e-documentação)
+- [Agentes](#agentes)
+- [Desenvolvimento](#desenvolvimento)
 
-## Instalação
+## 🎯 Visão Geral
 
-1. Instale as dependências:
+Sistema de orquestração de agentes especializados que respondem perguntas sobre diferentes áreas da Ultragaz:
+
+- **Supervisor**: Orquestrador que roteia perguntas para agentes especializados
+- **Agentes com RAG**: SSMA e ESG consultam base de conhecimento corporativa
+- **Agentes Especializados**: Jurídico e SNOW para áreas específicas
+
+**Tecnologias:**
+- Microsoft Agent Framework
+- Azure OpenAI Responses API
+- Azure AI Search (RAG)
+- FastAPI
+
+## 📦 Instalação
+
+### Pré-requisitos
+
+- Python 3.9+ ou Docker 20.10+
+- Azure OpenAI com Responses API
+- Azure AI Search (para agentes SSMA e ESG)
+
+### Instalação
+
+**Python:**
 ```bash
+git clone <repository-url>
+cd utg-hubdemandas-agent
+python -m venv venv
+source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-2. Configure o arquivo `.env`:
-```bash
 cp .env.example .env
 ```
 
-Edite o `.env` com suas credenciais:
+**Docker (Recomendado):**
+```bash
+git clone <repository-url>
+cd utg-hubdemandas-agent
+cp .env.example .env
+docker-compose up
+```
+
+## ⚙️ Configuração
+
+Configure o arquivo `.env` com suas credenciais:
+
 ```env
+# Azure OpenAI
 AZURE_OPENAI_ENDPOINT=https://seu-recurso.openai.azure.com/
-AZURE_OPENAI_API_KEY=sua-chave-api-aqui
-AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4o-mini
-AZURE_OPENAI_API_VERSION=2024-02-15-preview
+AZURE_OPENAI_API_KEY=sua-chave-api
+AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1
+AZURE_OPENAI_API_VERSION=preview
+
+# Azure AI Search
+AZURE_SEARCH_ENDPOINT=https://seu-recurso.search.windows.net
+AZURE_SEARCH_API_KEY=sua-chave-api
+AZURE_SEARCH_TOP_K=5
+
+# Nota: Os índices específicos de cada agente estão configurados diretamente no código
 ```
 
-## Uso
+## 🚀 Uso
 
-### Testar com DevUI (Recomendado)
-
+**Executar API:**
 ```bash
-devui . --port 8080
+# Python
+uvicorn src.main:app --reload --port 8000
+
+# Docker
+docker-compose up
 ```
 
-Acesse `http://localhost:8080` para testar os agentes na interface web.
-
-### Executar workflow diretamente
-
+**DevUI (Interface de Teste):**
 ```bash
-python -c "from ultragaz_workflow import ultragaz_workflow; import asyncio; asyncio.run(ultragaz_workflow.run('Sua pergunta aqui'))"
+python run_devui.py
+# Acesse http://localhost:8080
 ```
 
-## Estrutura
+A API estará disponível em `http://localhost:8000`
+
+## 📡 API e Documentação
+
+### Swagger UI
+
+**Documentação completa da API:** `http://localhost:8000/docs`
+
+O Swagger inclui documentação completa, exemplos e testes interativos de todos os endpoints.
+
+### Endpoints Principais
+
+- `POST /workflow/run` - Executa workflow
+- `POST /workflow/run/stream` - Executa workflow com streaming (SSE)
+- `GET /workflow/info` - Informações do workflow
+- `GET /agent` - Lista agentes disponíveis
+- `GET /agent/{agent_name}` - Informações de um agente
+- `GET /health` - Health check
+
+## 🤖 Agentes
+
+| Agente | Função | RAG |
+|--------|--------|-----|
+| **Supervisor** | Orquestrador que roteia perguntas | ❌ |
+| **SSMA** | Segurança, Saúde e Meio Ambiente | ✅ |
+| **ESG** | Sustentabilidade e Governança | ✅ |
+| **Jurídico** | Questões legais e contratuais | ❌ |
+| **SNOW** | ServiceNow e processos de TI | ❌ |
+
+### Comportamento dos Agentes com RAG
+
+- ✅ Sempre consultam a base de conhecimento antes de responder
+- ✅ Avaliam se o conteúdo responde diretamente à pergunta
+- ✅ Informam quando não têm informações suficientes
+- ❌ Nunca usam conhecimento pré-treinado ou informações parciais
+
+## 💻 Desenvolvimento
+
+### Estrutura
 
 ```
-orchestration-agent/
+src/
+├── core/settings.py      # Configurações
 ├── prompts/              # Prompts dos agentes (.md)
-├── _ultragaz_agents.py   # Código principal dos agentes (interno)
-├── ultragaz_workflow.py  # Workflow para DevUI
-├── requirements.txt      # Dependências
-└── README.md            # Este arquivo
+├── routes/               # Rotas FastAPI
+├── services/             # Lógica de negócio
+├── schemas/              # Schemas Pydantic
+├── tools/                # Tools dos agentes (RAG)
+└── main.py               # Aplicação FastAPI
 ```
 
-## Agentes Disponíveis
+### Comandos Úteis
 
-- **Supervisor**: Orquestrador que direciona perguntas
-- **SSMA**: Segurança, Saúde e Meio Ambiente
-- **ESG**: Sustentabilidade e Governança
-- **Jurídico**: Questões legais (inclui link Power Apps)
-- **SNOW**: ServiceNow e processos de TI
-- **Hub de Demanda UG**: Registro de chamados no SharePoint
+```bash
+# Linter
+pylint src/
 
-## Editar Prompts
+# Executar em desenvolvimento
+uvicorn src.main:app --reload
 
-Os prompts estão em `prompts/*.md`. Edite diretamente para modificar o comportamento dos agentes.
+# Docker
+docker-compose up --build
+docker-compose logs -f
+```
+
+### Editar Prompts
+
+Os prompts estão em `src/prompts/*.md`. Edite diretamente para modificar o comportamento dos agentes.
+
+### Adicionar Novo Agente
+
+1. Crie o prompt em `src/prompts/nome_agente.md`
+2. Adicione função em `src/services/agent_service.py`
+3. Registre no workflow em `src/services/workflow_service.py`
+
+## 🚢 Deploy
+
+**Azure Container Apps:**
+- Pipeline CI/CD: `.azuredevops/azure-pipelines.yml`
+- Configure variáveis via Azure DevOps Variable Groups (`dev`)
+
+**Build Docker:**
+```bash
+docker build -t utg-hubdemandas-agent .
+docker run -d -p 8000:8000 --env-file .env utg-hubdemandas-agent
+```
+
+## 🔧 Troubleshooting
+
+**Docker não inicia:**
+- Verifique se `.env` existe e está configurado
+- Verifique se porta 8000 está livre: `lsof -i :8000`
+
+**Erro de conexão Azure:**
+- Verifique credenciais no `.env`
+- Verifique acessibilidade do endpoint
+
+**Health check falha:**
+- Aguarde alguns segundos após iniciar
+- Verifique logs: `docker-compose logs`
