@@ -77,12 +77,19 @@ def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
 
 
 def create_esg_agent(responses_client: AzureOpenAIResponsesClient):
-    """Cria o agente especializado em ESG"""
+    """Cria o agente especializado em Sustentabilidade"""
     prompt = load_prompt("esg.md")
-
+    # Índice fixo para ESG
+    INDEX_NAME = "ragsustentabilidade"
+    search_esg_tool = create_search_tool(
+        index_name=INDEX_NAME,
+        tool_name="ragsustentabilidade",
+        description="Search ESG documents using Azure AI Search (lexical / hybrid ready).",
+    )
     return responses_client.as_agent(
         name="Agente_ESG",
         instructions=prompt,
+        tools=[search_esg_tool],
     )
 
 
