@@ -48,13 +48,27 @@ stages:
         - checkout: none
 
         - task: AzureCLI@2
-          displayName: "Step 3: Create New Revision"
+          displayName: "Create New Revision"
           inputs:
             azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
             scriptType: bash
             scriptLocation: inlineScript
             inlineScript: |
-              IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+              # Obter o registry server correto configurado no Container App
+              REGISTRY_SERVER=$(az containerapp show \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --query "properties.configuration.registries[0].server" \
+                --output tsv 2>/dev/null)
+              
+              if [ -z "$REGISTRY_SERVER" ] || [ "$REGISTRY_SERVER" == "None" ]; then
+                # Se não encontrar, usar o formato padrão do ACR
+                REGISTRY_SERVER="$(ACR_NAME).azurecr.io"
+              fi
+              
+              IMAGE_TAG="$REGISTRY_SERVER/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+              echo "Using registry: $REGISTRY_SERVER"
+              echo "Image tag: $IMAGE_TAG"
               
               az containerapp revision copy \
                 --name $(CONTAINER_APP_NAME) \
@@ -69,5 +83,5 @@ stages:
                   AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
                   AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
                   API_HOST="0.0.0.0" \
-                  API_PORT="8000" \
+                  API_PORT="8000"
 
