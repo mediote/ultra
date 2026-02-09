@@ -61,6 +61,9 @@ stages:
             -u "$(ACR_USERNAME)" \
             -p "$(ACR_PASSWORD)"
           
+          echo "Building Docker image..."
+          docker build -t $ACR_LOGIN_SERVER/$(ACR_REPOSITORY_NAME):$(Build.BuildId) -f Dockerfile .
+          
           echo "Pushing Docker image to ACR..."
           docker push $ACR_LOGIN_SERVER/$(ACR_REPOSITORY_NAME):$(Build.BuildId)
           
