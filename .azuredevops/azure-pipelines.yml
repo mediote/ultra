@@ -1,7 +1,3 @@
-# azure-pipelines.yml
-# Build in ACR (ACR Tasks) + Deploy to Azure Container Apps
-# Deploy split into distinct update tasks (debug-friendly)
-
 pr:
   branches:
     include:
@@ -17,10 +13,9 @@ variables:
 
 stages:
 - stage: Build
-  displayName: "Build Image in ACR"
+  displayName: "Build Image"
   jobs:
   - job: BuildImage
-    displayName: "ACR Build"
     pool:
       vmImage: ubuntu-latest
     steps:
@@ -28,107 +23,39 @@ stages:
 
     - task: AzureCLI@2
       name: ACRBuild
-      displayName: "Build image using ACR Tasks"
+      displayName: "Build in ACR"
       inputs:
         azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
         scriptType: bash
         scriptLocation: inlineScript
         inlineScript: |
-          set -euo pipefail
-
-          TAG="$(Build.BuildId)"
-          IMAGE="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$TAG"
-
-          echo "Building image in ACR..."
-          echo "Image: $IMAGE"
-
           az acr build \
             --registry "$(ACR_NAME)" \
-            --image "$(ACR_REPOSITORY_NAME):$TAG" \
+            --image "$(ACR_REPOSITORY_NAME):$(Build.BuildId)" \
             --file Dockerfile \
             .
-
-          echo "##vso[task.setvariable variable=IMAGE_TAG;isOutput=true]$IMAGE"
+          echo "##vso[task.setvariable variable=IMAGE_TAG;isOutput=true]$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
 
 - stage: Deploy
-  displayName: "Deploy to Azure Container App"
+  displayName: "Deploy"
   dependsOn: Build
   variables:
     IMAGE_TAG: $[ stageDependencies.Build.BuildImage.outputs['ACRBuild.IMAGE_TAG'] ]
 
   jobs:
   - job: DeployContainerApp
-    displayName: "Deploy"
     pool:
       vmImage: ubuntu-latest
     steps:
     - checkout: none
 
     - task: AzureCLI@2
-      displayName: "Ensure Managed Identity and ACR Access"
+      displayName: "Deploy Container App"
       inputs:
         azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
         scriptType: bash
         scriptLocation: inlineScript
         inlineScript: |
-          set -e
-
-          ACR_SERVER="$(ACR_NAME).azurecr.io"
-
-          echo "Ensuring Managed Identity..."
-          az containerapp identity assign \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --system-assigned 2>&1 | grep -v "already assigned" || true
-
-          PRINCIPAL_ID=$(az containerapp identity show \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --query principalId \
-            --output tsv 2>/dev/null || echo "")
-
-          if [ -n "$PRINCIPAL_ID" ]; then
-            SUBSCRIPTION_ID=$(az account show --query id --output tsv)
-
-            echo "Ensuring AcrPull role..."
-            az role assignment create \
-              --assignee-object-id "$PRINCIPAL_ID" \
-              --assignee-principal-type ServicePrincipal \
-              --role AcrPull \
-              --scope "/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$(RESOURCE_GROUP_NAME)/providers/Microsoft.ContainerRegistry/registries/$(ACR_NAME)" \
-              2>&1 | grep -v "already exists" || true
-          fi
-
-          echo "Ensuring Container App registry config..."
-          REGISTRY_EXISTS=$(az containerapp registry list \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --query "[?server=='$ACR_SERVER']" \
-            --output tsv 2>/dev/null || echo "")
-          
-          if [ -z "$REGISTRY_EXISTS" ]; then
-            echo "Configuring registry..."
-            az containerapp registry set \
-              --name "$(CONTAINER_APP_NAME)" \
-              --resource-group "$(RESOURCE_GROUP_NAME)" \
-              --server "$ACR_SERVER" \
-              --identity system 2>&1 || echo "Registry configuration may have failed, but continuing..."
-          else
-            echo "Registry already configured."
-          fi
-
-    - task: AzureCLI@2
-      displayName: "Update Container App (Image + Environment Variables)"
-      inputs:
-        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-        scriptType: bash
-        scriptLocation: inlineScript
-        inlineScript: |
-          set -e
-
-          echo "Updating Container App with image and environment variables..."
-          echo "Image: $(IMAGE_TAG)"
-
           az containerapp update \
             --name "$(CONTAINER_APP_NAME)" \
             --resource-group "$(RESOURCE_GROUP_NAME)" \
@@ -143,33 +70,3 @@ stages:
               AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
               API_HOST="0.0.0.0" \
               API_PORT="8000"
-
-          echo "Deployment completed successfully"
-
-    - task: AzureCLI@2
-      displayName: "Create New Revision"
-      inputs:
-        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-        scriptType: bash
-        scriptLocation: inlineScript
-        inlineScript: |
-          set -euo pipefail
-
-          echo "Waiting for revision to be created..."
-          sleep 10
-
-          echo "Listing recent revisions..."
-          az containerapp revision list \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --query "[0:3].{name:name,active:properties.active,created:properties.createdTime,image:properties.template.containers[0].image}" \
-            --output table
-
-          LATEST_REVISION=$(az containerapp revision list \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --query "[0].name" \
-            --output tsv)
-
-          echo "Latest revision: $LATEST_REVISION"
-          echo "New revision created successfully"
