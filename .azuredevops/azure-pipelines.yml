@@ -65,6 +65,46 @@ stages:
     - checkout: none
 
     - task: AzureCLI@2
+      displayName: "Ensure Managed Identity and ACR Access"
+      inputs:
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+
+          ACR_SERVER="$(ACR_NAME).azurecr.io"
+
+          echo "Ensuring Managed Identity..."
+          az containerapp identity assign \
+            --name "$(CONTAINER_APP_NAME)" \
+            --resource-group "$(RESOURCE_GROUP_NAME)" \
+            --system-assigned 1>/dev/null || true
+
+          PRINCIPAL_ID=$(az containerapp identity show \
+            --name "$(CONTAINER_APP_NAME)" \
+            --resource-group "$(RESOURCE_GROUP_NAME)" \
+            --query principalId \
+            --output tsv)
+
+          SUBSCRIPTION_ID=$(az account show --query id --output tsv)
+
+          echo "Ensuring AcrPull role..."
+          az role assignment create \
+            --assignee-object-id "$PRINCIPAL_ID" \
+            --assignee-principal-type ServicePrincipal \
+            --role AcrPull \
+            --scope "/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$(RESOURCE_GROUP_NAME)/providers/Microsoft.ContainerRegistry/registries/$(ACR_NAME)" \
+            2>/dev/null || true
+
+          echo "Ensuring Container App registry config..."
+          az containerapp registry set \
+            --name "$(CONTAINER_APP_NAME)" \
+            --resource-group "$(RESOURCE_GROUP_NAME)" \
+            --server "$ACR_SERVER" \
+            --identity system 1>/dev/null || true
+
+    - task: AzureCLI@2
       displayName: "Update Container App Image"
       inputs:
         azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
