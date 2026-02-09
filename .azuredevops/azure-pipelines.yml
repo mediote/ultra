@@ -1,6 +1,3 @@
-# azure-pipelines.yml
-# Clean CI/CD for Azure Container Apps with immutable images
-
 pr:
   branches:
     include:
@@ -14,119 +11,98 @@ trigger:
 variables:
   - group: dev
 
-# =========================
-# BUILD STAGE
-# =========================
 stages:
 - stage: Build
-  displayName: "Build Docker Image"
+  displayName: "Build and Push Docker Image"
   jobs:
-  - job: BuildImage
-    displayName: "Build & Push to ACR"
-    pool:
-      vmImage: ubuntu-latest
-    steps:
-    - checkout: self
+    - job: BuildImage
+      displayName: "Build and Push to ACR"
+      pool:
+        vmImage: ubuntu-latest
+      steps:
+        - checkout: self
 
-    - task: AzureCLI@2
-      name: BuildAndPush
-      displayName: "Build and Push Image"
-      inputs:
-        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-        scriptType: bash
-        scriptLocation: inlineScript
-        inlineScript: |
-          set -euo pipefail
+        - task: AzureCLI@2
+          displayName: "Build and Push Docker Image to ACR"
+          inputs:
+            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+            scriptType: bash
+            scriptLocation: inlineScript
+            inlineScript: |
+              set -e
 
-          IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+              # echo "Detecting agent public IP..."
+              # AGENT_IP=$(curl -s https://api64.ipify.org)
+              # echo "Agent IP: $AGENT_IP"
 
-          echo "Logging into ACR..."
-          az acr login --name "$(ACR_NAME)"
+              # echo "Allowing agent IP in ACR firewall..."
+              # az acr network-rule add \
+              #   --name $(ACR_NAME) \
+              #   --ip-address $AGENT_IP
 
-          echo "Building image: $IMAGE_TAG"
-          docker build -t "$IMAGE_TAG" .
+              # echo "Waiting for firewall propagation..."
+              # sleep 60
 
-          echo "Pushing image..."
-          docker push "$IMAGE_TAG"
+              echo "Logging into ACR..."
+              az acr login --name $(ACR_NAME)
 
-          echo "Exporting IMAGE_TAG for deploy stage"
-          echo "##vso[task.setvariable variable=IMAGE_TAG;isOutput=true]$IMAGE_TAG"
+              IMAGE_TAG="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+              IMAGE_LATEST="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):latest"
 
-# =========================
-# DEPLOY STAGE
-# =========================
+              echo "Building image..."
+              docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
+
+              echo "Pushing image..."
+              docker push $IMAGE_TAG
+              docker push $IMAGE_LATEST
+
+              # echo "Removing agent IP from ACR firewall..."
+              # az acr network-rule remove \
+              #   --name $(ACR_NAME) \
+              #   --ip-address $AGENT_IP
+
+        # - task: AzureCLI@2
+        #   displayName: "ACR firewall cleanup (failsafe)"
+        #   condition: always()
+        #   inputs:
+        #     azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        #     scriptType: bash
+        #     scriptLocation: inlineScript
+        #     inlineScript: |
+        #       AGENT_IP=$(curl -s https://api64.ipify.org)
+        #       az acr network-rule remove \
+        #         --name $(ACR_NAME) \
+        #         --ip-address $AGENT_IP || true
 - stage: Deploy
-  displayName: "Deploy to Container Apps"
+  displayName: "Deploy to Azure Container App"
   dependsOn: Build
-  variables:
-    IMAGE_TAG: $[ stageDependencies.Build.BuildImage.outputs['BuildAndPush.IMAGE_TAG'] ]
-
   jobs:
-  - job: DeployContainerApp
-    displayName: "Deploy Application"
-    pool:
-      vmImage: ubuntu-latest
-    steps:
-    - checkout: none
-
-    - task: AzureCLI@2
-      displayName: "Deploy Image to Container App"
-      inputs:
-        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-        scriptType: bash
-        scriptLocation: inlineScript
-        inlineScript: |
-          set -euo pipefail
-
-          ACR_SERVER="$(ACR_NAME).azurecr.io"
-
-          echo "Deploying image: $(IMAGE_TAG)"
-          echo "ACR Server: $ACR_SERVER"
-
-          # Ensure Managed Identity (idempotent)
-          az containerapp identity assign \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --system-assigned 1>/dev/null || true
-
-          PRINCIPAL_ID=$(az containerapp identity show \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --query principalId \
-            --output tsv)
-
-          SUBSCRIPTION_ID=$(az account show --query id --output tsv)
-
-          # Ensure AcrPull role (idempotent)
-          az role assignment create \
-            --assignee-object-id "$PRINCIPAL_ID" \
-            --assignee-principal-type ServicePrincipal \
-            --role AcrPull \
-            --scope "/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$(RESOURCE_GROUP_NAME)/providers/Microsoft.ContainerRegistry/registries/$(ACR_NAME)" \
-            2>/dev/null || true
-
-          # Ensure registry is configured
-          az containerapp registry set \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --server "$ACR_SERVER" \
-            --identity system 1>/dev/null || true
-
-          # Single update = new revision
-          az containerapp update \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --image "$(IMAGE_TAG)" \
-            --set-env-vars \
-              AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
-              AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-              AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
-              AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
-              AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
-              AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
-              AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
-              API_HOST="0.0.0.0" \
-              API_PORT="8000"
-
-          echo "Deployment triggered successfully"
-          echo "Image: $(IMAGE_TAG)"
+    - job: DeployContainerApp
+      displayName: "Update Container App"
+      pool:
+        vmImage: ubuntu-latest
+      steps:
+        - checkout: none
+        - task: AzureCLI@2
+          displayName: "Update Container App"
+          inputs:
+            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+            scriptType: bash
+            scriptLocation: inlineScript
+            inlineScript: |
+              # Usar Build.BuildId para garantir nova revisão
+              if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
+                IMAGE_TAG="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+              else
+                IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+              fi
+              
+              echo "Updating Container App with image: $IMAGE_TAG"
+              
+              az containerapp update \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --image $IMAGE_TAG \
+                --no-wait
+              
+              echo "Container App update initiated successfully"
