@@ -12,33 +12,32 @@ variables:
   - group: dev
 
 stages:
-#- stage: Build
-#  displayName: "Build Image"
-#  jobs:
-#  - job: BuildImage
-#    pool:
-#      vmImage: ubuntu-latest
-#    steps:
-#    - checkout: self
-#
-#    - task: AzureCLI@2
-#      name: ACRBuild
-#      displayName: "Build in ACR"
-#      inputs:
-#        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-#        scriptType: bash
-#        scriptLocation: inlineScript
-#        inlineScript: |
-#          az acr build \
-#            --registry "$(ACR_NAME)" \
-#            --image "$(ACR_REPOSITORY_NAME):$(Build.BuildId)" \
-#            --file Dockerfile \
-#            .
-#          echo "##vso[task.setvariable variable=IMAGE_TAG;isOutput=true]$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$(Build.BuildId)"
+- stage: Build
+  displayName: "Build Image"
+  jobs:
+  - job: BuildImage
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
+
+    - task: AzureCLI@2
+      name: ACRBuild
+      displayName: "Build in ACR"
+      inputs:
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          az acr build \
+            --registry "$(ACR_NAME)" \
+            --image "$(ACR_REPOSITORY_NAME):$(Build.BuildId)" \
+            --file Dockerfile \
+            .
 
 - stage: Deploy
   displayName: "Deploy"
-  # dependsOn: Build
+  dependsOn: Build
   jobs:
     - job: DeployContainerApp
       displayName: "Update Container App"
