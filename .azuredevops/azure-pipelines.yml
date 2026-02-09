@@ -53,9 +53,23 @@ stages:
             scriptType: bash
             scriptLocation: inlineScript
             inlineScript: |
-              # Usar tag fixa já que Build está comentado
-              if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
-                IMAGE_TAG="$(ACR_SERVER_URL)/$(ACR_REPOSITORY_NAME):45"
+              echo "Current active revision:"
+              CURRENT_IMAGE=$(az containerapp revision list \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --query "[?properties.active==\`true\`].properties.template.containers[0].image" \
+                --output tsv)
+              
+              az containerapp revision list \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --query "[?properties.active==\`true\`].{name:name,image:properties.template.containers[0].image}" \
+                --output table
+              
+              # Extrair o registry da imagem atual e usar o mesmo formato
+              if [[ "$CURRENT_IMAGE" == *"/"* ]]; then
+                REGISTRY=$(echo "$CURRENT_IMAGE" | cut -d'/' -f1)
+                IMAGE_TAG="$REGISTRY/$(ACR_REPOSITORY_NAME):45"
               else
                 IMAGE_TAG="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):45"
               fi
@@ -63,15 +77,9 @@ stages:
               echo "=========================================="
               echo "Container App: $(CONTAINER_APP_NAME)"
               echo "Resource Group: $(RESOURCE_GROUP_NAME)"
+              echo "Current Image: $CURRENT_IMAGE"
               echo "Target Image: $IMAGE_TAG"
               echo "=========================================="
-              
-              echo "Current active revision:"
-              az containerapp revision list \
-                --name $(CONTAINER_APP_NAME) \
-                --resource-group $(RESOURCE_GROUP_NAME) \
-                --query "[?properties.active==\`true\`].{name:name,image:properties.template.containers[0].image}" \
-                --output table
               
               echo "Updating Container App..."
               
