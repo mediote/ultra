@@ -1,3 +1,7 @@
+# azure-pipelines.yml
+# Build in ACR (ACR Tasks) + Deploy to Azure Container Apps
+# Deploy split into distinct update tasks (debug-friendly)
+
 pr:
   branches:
     include:
@@ -12,108 +16,119 @@ variables:
   - group: dev
 
 stages:
-# =========================
-# BUILD
-# =========================
 - stage: Build
+  displayName: "Build Image in ACR"
   jobs:
-    - job: BuildImage
-      pool:
-        vmImage: 'ubuntu-latest'
-      steps:
-        - checkout: self
+  - job: BuildImage
+    displayName: "ACR Build"
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
 
-        - task: AzureCLI@2
-          displayName: "Build and Push Docker Image to ACR"
-          inputs:
-            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-            scriptType: "bash"
-            scriptLocation: "inlineScript"
-            inlineScript: |
-              set -e
+    - task: AzureCLI@2
+      name: ACRBuild
+      displayName: "Build image using ACR Tasks"
+      inputs:
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
 
-              echo "Logging into ACR..."
-              az acr login --name $(ACR_NAME)
+          TAG="$(Build.BuildId)"
+          IMAGE="$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):$TAG"
 
-              if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
-                IMAGE_TAG="$(ACR_SERVER_URL):$(Build.BuildId)"
-                IMAGE_LATEST="$(ACR_SERVER_URL):latest"
-              else
-                IMAGE_TAG="$(ACR_SERVER_URL)/utg-hubdemandas-agent:$(Build.BuildId)"
-                IMAGE_LATEST="$(ACR_SERVER_URL)/utg-hubdemandas-agent:latest"
-              fi
+          echo "Building image in ACR..."
+          echo "Image: $IMAGE"
 
-              echo "Building Docker image..."
-              docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
+          az acr build \
+            --registry "$(ACR_NAME)" \
+            --image "$(ACR_REPOSITORY_NAME):$TAG" \
+            --file Dockerfile \
+            .
 
-              echo "Pushing Docker image..."
-              docker push $IMAGE_TAG
-              docker push $IMAGE_LATEST
+          echo "##vso[task.setvariable variable=IMAGE_TAG;isOutput=true]$IMAGE"
 
-# =========================
-# DEPLOY
-# =========================
 - stage: Deploy
+  displayName: "Deploy to Azure Container App"
   dependsOn: Build
+  variables:
+    IMAGE_TAG: $[ stageDependencies.Build.BuildImage.outputs['ACRBuild.IMAGE_TAG'] ]
+
   jobs:
-    - job: DeployContainerApp
-      pool:
-        vmImage: 'ubuntu-latest'
-      steps:
-        - checkout: none
+  - job: DeployContainerApp
+    displayName: "Deploy"
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: none
 
-        # -------- WAIT PROVISIONING --------
-        - task: AzureCLI@2
-          displayName: "Wait for Container App provisioning to finish"
-          inputs:
-            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-            scriptType: "bash"
-            scriptLocation: "inlineScript"
-            inlineScript: |
-              echo "Waiting for Container App to be ready..."
+    - task: AzureCLI@2
+      displayName: "Update Container App Image"
+      inputs:
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
 
-              while true; do
-                STATE=$(az containerapp show \
-                  --name $(CONTAINER_APP_NAME) \
-                  --resource-group $(RESOURCE_GROUP_NAME) \
-                  --query "properties.provisioningState" \
-                  -o tsv)
+          echo "Updating image: $(IMAGE_TAG)"
 
-                echo "Current provisioning state: $STATE"
+          az containerapp update \
+            --name "$(CONTAINER_APP_NAME)" \
+            --resource-group "$(RESOURCE_GROUP_NAME)" \
+            --image "$(IMAGE_TAG)"
 
-                if [ "$STATE" = "Succeeded" ]; then
-                  echo "Container App ready."
-                  break
-                fi
+    - task: AzureCLI@2
+      displayName: "Set Environment Variables"
+      inputs:
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
 
-                sleep 20
-              done
+          az containerapp update \
+            --name "$(CONTAINER_APP_NAME)" \
+            --resource-group "$(RESOURCE_GROUP_NAME)" \
+            --set-env-vars \
+              AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
+              AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
+              AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
+              AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
+              AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
+              AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
+              AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
+              API_HOST="0.0.0.0" \
+              API_PORT="8000"
 
-        # -------- UPDATE CONTAINER APP --------
-        - task: AzureCLI@2
-          displayName: "Update Container App with New Image"
-          inputs:
-            azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-            scriptType: "bash"
-            scriptLocation: "inlineScript"
-            inlineScript: |
-              if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
-                IMAGE_TAG="$(ACR_SERVER_URL)/utg-hubdemandas-agent:$(Build.BuildId)"
-              else
-                IMAGE_TAG="$(ACR_SERVER_URL)/utg-hubdemandas-agent:$(Build.BuildId)"
-              fi
+          echo "Deployment completed successfully"
 
-              az containerapp update \
-                --name $(CONTAINER_APP_NAME) \
-                --resource-group $(RESOURCE_GROUP_NAME) \
-                --image $IMAGE_TAG \
-                --set-env-vars \
-                  AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
-                  AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-                  AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
-                  AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
-                  AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
-                  AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
-                  AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
-                  API_HOST="0.0.0.0" \
-                  API_PORT="8000"
+    - task: AzureCLI@2
+      displayName: "Create New Revision"
+      inputs:
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+
+          echo "Waiting for revision to be created..."
+          sleep 10
+
+          echo "Listing recent revisions..."
+          az containerapp revision list \
+            --name "$(CONTAINER_APP_NAME)" \
+            --resource-group "$(RESOURCE_GROUP_NAME)" \
+            --query "[0:3].{name:name,active:properties.active,created:properties.createdTime,image:properties.template.containers[0].image}" \
+            --output table
+
+          LATEST_REVISION=$(az containerapp revision list \
+            --name "$(CONTAINER_APP_NAME)" \
+            --resource-group "$(RESOURCE_GROUP_NAME)" \
+            --query "[0].name" \
+            --output tsv)
+
+          echo "Latest revision: $LATEST_REVISION"
+          echo "New revision created successfully"
