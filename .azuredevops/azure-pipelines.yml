@@ -22,47 +22,30 @@ stages:
     - checkout: self
 
     - task: AzureCLI@2
-      name: ACRBuild
-      displayName: "Build in ACR"
+      displayName: "Configure ACR Firewall"
       inputs:
         azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
         scriptType: bash
         scriptLocation: inlineScript
         inlineScript: |
-          # Detectar IP público do agente
-          echo "Detecting agent public IP..."
-          AGENT_IP=$(curl -s https://api.ipify.org)
-          echo "Agent IP: $AGENT_IP"
+          AGENT_IP=$(curl -s https://api64.ipify.org)
+          az acr network-rule add --name $(ACR_NAME) --ip-address $AGENT_IP
+          sleep 20
+
+    - task: AzureCLI@2
+      displayName: "Build and Push Docker Image"
+      inputs:
+        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          az acr login --name $(ACR_NAME)
           
-          # Adicionar regra de firewall temporária no ACR (se suportado)
-          echo "Adding temporary firewall rule to ACR..."
-          az acr network-rule add \
-            --name "$(ACR_NAME)" \
-            --ip-address "$AGENT_IP/32" \
-            2>&1 | grep -v "already exists" || echo "Firewall rule added or already exists"
-          
-          # Aguardar propagação da regra
-          sleep 5
-          
-          # Login no ACR usando admin user
-          echo "Logging into ACR..."
-          echo "$(ACR_PASSWORD)" | docker login "$(ACR_NAME).azurecr.io" \
-            --username "$(ACR_USERNAME)" \
-            --password-stdin
-          
-          # Build da imagem no ACR
           az acr build \
             --registry "$(ACR_NAME)" \
             --image "$(ACR_REPOSITORY_NAME):$(Build.BuildId)" \
             --file Dockerfile \
             .
-          
-          # Remover regra de firewall temporária
-          echo "Removing temporary firewall rule from ACR..."
-          az acr network-rule remove \
-            --name "$(ACR_NAME)" \
-            --ip-address "$AGENT_IP/32" \
-            2>&1 | grep -v "not found" || echo "Firewall rule removed or not found"
 
 - stage: Deploy
   displayName: "Deploy"
