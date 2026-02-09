@@ -17,6 +17,7 @@ from agent_framework.azure import AzureOpenAIResponsesClient
 from src.services.agent_service import (
     create_responses_client,
     create_esg_agent,
+    create_gmo_agent,
     create_juridico_agent,
     create_snow_agent,
     create_ssma_agent,
@@ -54,6 +55,7 @@ class WorkflowService:
                 "Agente_ESG": create_esg_agent(responses_client),
                 "Agente_Juridico": create_juridico_agent(responses_client),
                 "Agente_SNOW": create_snow_agent(responses_client),
+                "Agente_GMO": create_gmo_agent(responses_client),
             }
 
         return self._supervisor, self._agents

@@ -118,3 +118,20 @@ def create_snow_agent(responses_client: AzureOpenAIResponsesClient):
         name="Agente_SNOW",
         instructions=prompt,
     )
+
+
+def create_gmo_agent(responses_client: AzureOpenAIResponsesClient):
+    """Cria o agente especializado em GMO (Gestão de Mudanças Organizacionais)"""
+    prompt = load_prompt("gmo.md")
+    # Índice fixo para GMO
+    INDEX_NAME = "ragmgmo"
+    search_gmo_tool = create_search_tool(
+        index_name=INDEX_NAME,
+        tool_name="ragmgmo",
+        description="Search GMO documents using Azure AI Search (lexical / hybrid ready).",
+    )
+    return responses_client.as_agent(
+        name="Agente_GMO",
+        instructions=prompt,
+        tools=[search_gmo_tool],
+    )
