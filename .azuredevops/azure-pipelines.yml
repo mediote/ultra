@@ -39,7 +39,9 @@ stages:
         scriptType: bash
         scriptLocation: inlineScript
         inlineScript: |
-          az acr login --name $(ACR_NAME)
+          echo "$(ACR_PASSWORD)" | docker login "$(ACR_NAME).azurecr.io" \
+            --username "$(ACR_USERNAME)" \
+            --password-stdin
           
           az acr build \
             --registry "$(ACR_NAME)" \
