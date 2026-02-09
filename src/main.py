@@ -16,8 +16,8 @@ app = FastAPI(
     ## Funcionalidades
     
     * **Workflow de Orquestração**: Sistema de supervisor que roteia perguntas para agentes especializados
-    * **Agentes Especializados**: SSMA, ESG, Jurídico e SNOW
-    * **RAG (Retrieval-Augmented Generation)**: Agentes SSMA e ESG consultam base de conhecimento corporativa
+    * **Agentes Especializados**: SSMA, ESG, Jurídico, SNOW e GMO
+    * **RAG (Retrieval-Augmented Generation)**: Agentes SSMA, ESG e GMO consultam base de conhecimento corporativa
     * **Conversas Multi-turn**: Suporte a conversas contínuas através de threads
     * **Streaming**: Respostas em tempo real via Server-Sent Events
     
@@ -32,6 +32,7 @@ app = FastAPI(
     * **ESG**: Environmental, Social and Governance (com RAG)
     * **Jurídico**: Questões legais e contratuais
     * **SNOW**: ServiceNow e processos de TI
+    * **GMO**: Gestão de Mudanças Organizacionais (com RAG)
     """,
     version="1.0.0",
     contact={

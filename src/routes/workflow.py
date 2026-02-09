@@ -23,7 +23,7 @@ router = APIRouter(prefix="/workflow", tags=["workflow"])
     Executa o workflow de orquestração de agentes com uma mensagem do usuário.
     
     O supervisor analisa a mensagem e roteia para o agente especializado apropriado.
-    Os agentes SSMA e ESG consultam a base de conhecimento corporativa (RAG) antes de responder.
+    Os agentes SSMA, ESG e GMO consultam a base de conhecimento corporativa (RAG) antes de responder.
     
     **Conversas Multi-turn**: Use o `thread_id` retornado para continuar conversas e manter contexto.
     

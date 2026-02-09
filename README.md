@@ -17,7 +17,7 @@ Sistema de agentes especializados com supervisor orquestrador utilizando Microso
 Sistema de orquestração de agentes especializados que respondem perguntas sobre diferentes áreas da Ultragaz:
 
 - **Supervisor**: Orquestrador que roteia perguntas para agentes especializados
-- **Agentes com RAG**: SSMA e ESG consultam base de conhecimento corporativa
+- **Agentes com RAG**: SSMA, ESG e GMO consultam base de conhecimento corporativa
 - **Agentes Especializados**: Jurídico e SNOW para áreas específicas
 
 **Tecnologias:**
@@ -32,7 +32,7 @@ Sistema de orquestração de agentes especializados que respondem perguntas sobr
 
 - Python 3.9+ ou Docker 20.10+
 - Azure OpenAI com Responses API
-- Azure AI Search (para agentes SSMA e ESG)
+- Azure AI Search (para agentes SSMA, ESG e GMO)
 
 ### Instalação
 
@@ -118,6 +118,7 @@ O Swagger inclui documentação completa, exemplos e testes interativos de todos
 | **ESG** | Sustentabilidade e Governança | ✅ |
 | **Jurídico** | Questões legais e contratuais | ❌ |
 | **SNOW** | ServiceNow e processos de TI | ❌ |
+| **GMO** | Gestão de Mudanças Organizacionais | ✅ |
 
 ### Comportamento dos Agentes com RAG
 
