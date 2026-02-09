@@ -102,7 +102,6 @@ stages:
                   AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
                   API_HOST="0.0.0.0" \
                   API_PORT="8000" \
-                --no-wait
               
               echo "Container App update initiated successfully"
 
