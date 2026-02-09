@@ -38,9 +38,9 @@ stages:
 
 - stage: Deploy
   displayName: "Deploy"
-  dependsOn: Build
+  # dependsOn: Build
   variables:
-    IMAGE_TAG: $[ stageDependencies.Build.BuildImage.outputs['ACRBuild.IMAGE_TAG'] ]
+    IMAGE_TAG: "$(ACR_NAME).azurecr.io/$(ACR_REPOSITORY_NAME):45"
 
   jobs:
   - job: DeployContainerApp
