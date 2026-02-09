@@ -70,23 +70,110 @@ stages:
               
               echo "Updating Container App with image: $IMAGE_TAG"
               
-              # Atualizar imagem e variáveis de ambiente
-              # Azure DevOps expande $(VAR) antes do script executar
-              # Todas as variáveis devem estar definidas no Variable Group 'dev'
+              # Obter ACR server URL correto
+              if [[ "$(ACR_SERVER_URL)" == *"/"* ]]; then
+                ACR_SERVER=$(echo "$(ACR_SERVER_URL)" | cut -d'/' -f1)
+              else
+                ACR_SERVER="$(ACR_NAME).azurecr.io"
+              fi
+              
+              echo "ACR Server: $ACR_SERVER"
+              
+              # Verificar se o registry está configurado no Container App
+              echo "Checking registry configuration..."
+              REGISTRY_CONFIG=$(az containerapp registry list \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --query "[?server=='$ACR_SERVER']" \
+                --output json)
+              
+              if [ "$REGISTRY_CONFIG" == "[]" ] || [ -z "$REGISTRY_CONFIG" ]; then
+                echo "Registry not configured. Configuring registry..."
+                # Garantir Managed Identity
+                az containerapp identity assign \
+                  --name $(CONTAINER_APP_NAME) \
+                  --resource-group $(RESOURCE_GROUP_NAME) \
+                  --system-assigned || true
+                
+                # Obter Principal ID
+                PRINCIPAL_ID=$(az containerapp identity show \
+                  --name $(CONTAINER_APP_NAME) \
+                  --resource-group $(RESOURCE_GROUP_NAME) \
+                  --query "principalId" \
+                  --output tsv)
+                
+                if [ -n "$PRINCIPAL_ID" ]; then
+                  SUBSCRIPTION_ID=$(az account show --query id --output tsv)
+                  # Dar permissão AcrPull
+                  az role assignment create \
+                    --role AcrPull \
+                    --assignee-object-id $PRINCIPAL_ID \
+                    --assignee-principal-type ServicePrincipal \
+                    --scope /subscriptions/$SUBSCRIPTION_ID/resourceGroups/$(RESOURCE_GROUP_NAME)/providers/Microsoft.ContainerRegistry/registries/$(ACR_NAME) \
+                    2>&1 | grep -E "(already exists|created|succeeded)" || echo "Note: Role assignment may need manual setup"
+                  
+                  # Configurar registry
+                  az containerapp registry set \
+                    --name $(CONTAINER_APP_NAME) \
+                    --resource-group $(RESOURCE_GROUP_NAME) \
+                    --server $ACR_SERVER \
+                    --identity system || echo "Registry configuration may already exist"
+                fi
+              else
+                echo "Registry already configured"
+              fi
+              
+              # Atualizar imagem primeiro
+              echo "Updating Container App image..."
               az containerapp update \
                 --name $(CONTAINER_APP_NAME) \
                 --resource-group $(RESOURCE_GROUP_NAME) \
-                --image $IMAGE_TAG \
-                --set-env-vars \
-                  "AZURE_OPENAI_ENDPOINT=$(AZURE_OPENAI_ENDPOINT)" \
-                  "AZURE_OPENAI_DEPLOYMENT_NAME=$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
-                  "AZURE_OPENAI_API_VERSION=$(AZURE_OPENAI_API_VERSION)" \
-                  "AZURE_OPENAI_API_KEY=$(AZURE_OPENAI_API_KEY)" \
-                  "AZURE_SEARCH_ENDPOINT=$(AZURE_SEARCH_ENDPOINT)" \
-                  "AZURE_SEARCH_API_KEY=$(AZURE_SEARCH_API_KEY)" \
-                  "AZURE_SEARCH_TOP_K=$(AZURE_SEARCH_TOP_K)" \
-                  "API_HOST=0.0.0.0" \
-                  "API_PORT=8000" \
-                --no-wait
+                --image $IMAGE_TAG
               
-              echo "Container App update initiated successfully"
+              echo "Waiting for image update to complete..."
+              sleep 10
+              
+              # Atualizar variáveis de ambiente separadamente
+              # Azure DevOps expande $(VAR) antes do script executar
+              # Todas as variáveis devem estar definidas no Variable Group 'dev'
+              echo "Updating environment variables..."
+              az containerapp update \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --set-env-vars \
+                  AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
+                  AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
+                  AZURE_OPENAI_API_VERSION="$(AZURE_OPENAI_API_VERSION)" \
+                  AZURE_OPENAI_API_KEY="$(AZURE_OPENAI_API_KEY)" \
+                  AZURE_SEARCH_ENDPOINT="$(AZURE_SEARCH_ENDPOINT)" \
+                  AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
+                  AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
+                  API_HOST="0.0.0.0" \
+                  API_PORT="8000"
+              
+              # Verificar se a atualização foi bem-sucedida
+              echo "Waiting for revision to be created..."
+              sleep 15
+              
+              CURRENT_IMAGE=$(az containerapp show \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --query "properties.template.containers[0].image" \
+                --output tsv)
+              
+              ENV_VARS=$(az containerapp show \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --query "properties.template.containers[0].env" \
+                --output json)
+              
+              echo "Current image in Container App: $CURRENT_IMAGE"
+              echo "Expected image: $IMAGE_TAG"
+              echo "Environment variables configured:"
+              echo "$ENV_VARS" | jq -r '.[] | "\(.name)=\(.value)"' || echo "$ENV_VARS"
+              
+              if [ "$CURRENT_IMAGE" == "$IMAGE_TAG" ]; then
+                echo "✓ Container App updated successfully with new image"
+              else
+                echo "⚠ Image may still be updating. Current: $CURRENT_IMAGE"
+              fi
