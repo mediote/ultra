@@ -81,12 +81,25 @@ stages:
               echo "Target Image: $IMAGE_TAG"
               echo "=========================================="
               
-              echo "Updating Container App..."
+              # Verificar se a imagem já é a mesma
+              if [[ "$CURRENT_IMAGE" == "$IMAGE_TAG" ]]; then
+                echo "Image is already up to date. Skipping update."
+                exit 0
+              fi
               
+              echo "Step 1: Updating Container App image..."
               az containerapp update \
                 --name $(CONTAINER_APP_NAME) \
                 --resource-group $(RESOURCE_GROUP_NAME) \
-                --image $IMAGE_TAG \
+                --image $IMAGE_TAG
+              
+              echo "Waiting for revision to be created..."
+              sleep 15
+              
+              echo "Step 2: Updating environment variables..."
+              az containerapp update \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
                 --set-env-vars \
                   AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
                   AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
@@ -98,11 +111,24 @@ stages:
                   API_HOST="0.0.0.0" \
                   API_PORT="8000"
               
-              echo "New active revision:"
+              echo "Waiting for final revision..."
+              sleep 10
+              
+              echo "Final active revision:"
               az containerapp revision list \
                 --name $(CONTAINER_APP_NAME) \
                 --resource-group $(RESOURCE_GROUP_NAME) \
                 --query "[?properties.active==\`true\`].{name:name,image:properties.template.containers[0].image}" \
                 --output table
               
-              echo "Container App updated successfully"
+              FINAL_IMAGE=$(az containerapp revision list \
+                --name $(CONTAINER_APP_NAME) \
+                --resource-group $(RESOURCE_GROUP_NAME) \
+                --query "[?properties.active==\`true\`].properties.template.containers[0].image" \
+                --output tsv)
+              
+              if [[ "$FINAL_IMAGE" == "$IMAGE_TAG" ]]; then
+                echo "✓ Container App updated successfully! Image: $FINAL_IMAGE"
+              else
+                echo "⚠ Warning: Image may still be updating. Expected: $IMAGE_TAG, Current: $FINAL_IMAGE"
+              fi
