@@ -87,51 +87,12 @@ stages:
                 exit 0
               fi
               
-              # Aguardar que qualquer operação em progresso termine
-              echo "Checking provisioning state..."
-              for i in {1..30}; do
-                STATE=$(az containerapp show \
-                  --name $(CONTAINER_APP_NAME) \
-                  --resource-group $(RESOURCE_GROUP_NAME) \
-                  --query "properties.provisioningState" \
-                  --output tsv 2>/dev/null || echo "Succeeded")
-                
-                if [ "$STATE" = "Succeeded" ]; then
-                  echo "Container App is ready. Proceeding with update..."
-                  break
-                fi
-                
-                echo "Waiting for provisioning to complete... ($i/30) Current state: $STATE"
-                sleep 10
-              done
+              echo "Updating Container App (image + environment variables) in a single operation..."
               
-              echo "Step 1: Updating Container App image..."
               az containerapp update \
                 --name $(CONTAINER_APP_NAME) \
                 --resource-group $(RESOURCE_GROUP_NAME) \
-                --image $IMAGE_TAG
-              
-              echo "Waiting for image update to complete..."
-              for i in {1..30}; do
-                STATE=$(az containerapp show \
-                  --name $(CONTAINER_APP_NAME) \
-                  --resource-group $(RESOURCE_GROUP_NAME) \
-                  --query "properties.provisioningState" \
-                  --output tsv 2>/dev/null || echo "Succeeded")
-                
-                if [ "$STATE" = "Succeeded" ]; then
-                  echo "Image update completed. Proceeding with env vars..."
-                  break
-                fi
-                
-                echo "Waiting for image update... ($i/30) Current state: $STATE"
-                sleep 10
-              done
-              
-              echo "Step 2: Updating environment variables..."
-              az containerapp update \
-                --name $(CONTAINER_APP_NAME) \
-                --resource-group $(RESOURCE_GROUP_NAME) \
+                --image $IMAGE_TAG \
                 --set-env-vars \
                   AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
                   AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
@@ -141,26 +102,8 @@ stages:
                   AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
                   AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
                   API_HOST="0.0.0.0" \
-                  API_PORT="8000"
+                  API_PORT="8000" \
+                --no-wait
               
-              echo "Waiting for final revision..."
-              sleep 10
-              
-              echo "Final active revision:"
-              az containerapp revision list \
-                --name $(CONTAINER_APP_NAME) \
-                --resource-group $(RESOURCE_GROUP_NAME) \
-                --query "[?properties.active==\`true\`].{name:name,image:properties.template.containers[0].image}" \
-                --output table
-              
-              FINAL_IMAGE=$(az containerapp revision list \
-                --name $(CONTAINER_APP_NAME) \
-                --resource-group $(RESOURCE_GROUP_NAME) \
-                --query "[?properties.active==\`true\`].properties.template.containers[0].image" \
-                --output tsv)
-              
-              if [[ "$FINAL_IMAGE" == "$IMAGE_TAG" ]]; then
-                echo "✓ Container App updated successfully! Image: $FINAL_IMAGE"
-              else
-                echo "⚠ Warning: Image may still be updating. Expected: $IMAGE_TAG, Current: $FINAL_IMAGE"
-              fi
+              echo "Update initiated successfully. New revision will be created."
+              echo "Note: The update is running in the background. Check the Azure portal for status."
