@@ -71,7 +71,7 @@ stages:
         scriptType: bash
         scriptLocation: inlineScript
         inlineScript: |
-          set -euo pipefail
+          set -e
 
           ACR_SERVER="$(ACR_NAME).azurecr.io"
 
@@ -79,60 +79,60 @@ stages:
           az containerapp identity assign \
             --name "$(CONTAINER_APP_NAME)" \
             --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --system-assigned 1>/dev/null || true
+            --system-assigned 2>&1 | grep -v "already assigned" || true
 
           PRINCIPAL_ID=$(az containerapp identity show \
             --name "$(CONTAINER_APP_NAME)" \
             --resource-group "$(RESOURCE_GROUP_NAME)" \
             --query principalId \
-            --output tsv)
+            --output tsv 2>/dev/null || echo "")
 
-          SUBSCRIPTION_ID=$(az account show --query id --output tsv)
+          if [ -n "$PRINCIPAL_ID" ]; then
+            SUBSCRIPTION_ID=$(az account show --query id --output tsv)
 
-          echo "Ensuring AcrPull role..."
-          az role assignment create \
-            --assignee-object-id "$PRINCIPAL_ID" \
-            --assignee-principal-type ServicePrincipal \
-            --role AcrPull \
-            --scope "/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$(RESOURCE_GROUP_NAME)/providers/Microsoft.ContainerRegistry/registries/$(ACR_NAME)" \
-            2>/dev/null || true
+            echo "Ensuring AcrPull role..."
+            az role assignment create \
+              --assignee-object-id "$PRINCIPAL_ID" \
+              --assignee-principal-type ServicePrincipal \
+              --role AcrPull \
+              --scope "/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$(RESOURCE_GROUP_NAME)/providers/Microsoft.ContainerRegistry/registries/$(ACR_NAME)" \
+              2>&1 | grep -v "already exists" || true
+          fi
 
           echo "Ensuring Container App registry config..."
-          az containerapp registry set \
+          REGISTRY_EXISTS=$(az containerapp registry list \
             --name "$(CONTAINER_APP_NAME)" \
             --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --server "$ACR_SERVER" \
-            --identity system \
-            --no-wait || true
+            --query "[?server=='$ACR_SERVER']" \
+            --output tsv 2>/dev/null || echo "")
+          
+          if [ -z "$REGISTRY_EXISTS" ]; then
+            echo "Configuring registry..."
+            az containerapp registry set \
+              --name "$(CONTAINER_APP_NAME)" \
+              --resource-group "$(RESOURCE_GROUP_NAME)" \
+              --server "$ACR_SERVER" \
+              --identity system 2>&1 || echo "Registry configuration may have failed, but continuing..."
+          else
+            echo "Registry already configured."
+          fi
 
     - task: AzureCLI@2
-      displayName: "Update Container App Image"
+      displayName: "Update Container App (Image + Environment Variables)"
       inputs:
         azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
         scriptType: bash
         scriptLocation: inlineScript
         inlineScript: |
-          set -euo pipefail
+          set -e
 
-          echo "Updating image: $(IMAGE_TAG)"
-
-          az containerapp update \
-            --name "$(CONTAINER_APP_NAME)" \
-            --resource-group "$(RESOURCE_GROUP_NAME)" \
-            --image "$(IMAGE_TAG)"
-
-    - task: AzureCLI@2
-      displayName: "Set Environment Variables"
-      inputs:
-        azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
-        scriptType: bash
-        scriptLocation: inlineScript
-        inlineScript: |
-          set -euo pipefail
+          echo "Updating Container App with image and environment variables..."
+          echo "Image: $(IMAGE_TAG)"
 
           az containerapp update \
             --name "$(CONTAINER_APP_NAME)" \
             --resource-group "$(RESOURCE_GROUP_NAME)" \
+            --image "$(IMAGE_TAG)" \
             --set-env-vars \
               AZURE_OPENAI_ENDPOINT="$(AZURE_OPENAI_ENDPOINT)" \
               AZURE_OPENAI_DEPLOYMENT_NAME="$(AZURE_OPENAI_DEPLOYMENT_NAME)" \
