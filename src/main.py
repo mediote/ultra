@@ -64,6 +64,18 @@ app.add_middleware(
 )
 
 
+# Rota raiz
+@app.get("/")
+async def root():
+    """Endpoint raiz da API"""
+    return {
+        "name": "Hub de Demandas - Agent",
+        "version": "1.0.0",
+        "status": "running",
+        "docs": "/docs",
+    }
+
+
 # Rota de health check (necessária para Docker healthcheck)
 @app.get("/health")
 async def health_check():
