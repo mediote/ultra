@@ -12,3 +12,4 @@ fastapi
 uvicorn[standard]
 opentelemetry-exporter-otlp-proto-grpc
 requests
+tenacity

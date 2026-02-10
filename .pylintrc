@@ -450,11 +450,9 @@ disable=raw-checker-failed,
         W0621,
         E1101,
         C0411,
-        # Docstrings não são obrigatórias no flake8
         missing-module-docstring,
         missing-class-docstring,
         missing-function-docstring,
-        # Complexidade excessiva não é verificada pelo flake8
         too-few-public-methods,
         too-many-public-methods,
         too-many-arguments,
@@ -464,16 +462,11 @@ disable=raw-checker-failed,
         too-many-instance-attributes,
         too-many-return-statements,
         too-many-boolean-expressions,
-        # Design patterns não são verificados pelo flake8
-        # Importações relativas são permitidas no flake8
         relative-beyond-top-level,
-        # Verificações de tipo muito rigorosas
         unsubscriptable-object,
         unsupported-membership-test,
         unsupported-assignment-operation,
-        # Verificações de string não são do escopo do flake8
         consider-using-f-string,
-        # Verificações de logging não são do escopo do flake8
         logging-not-lazy,
         logging-format-interpolation
 

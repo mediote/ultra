@@ -3,15 +3,54 @@ Rotas de orquestração de workflows
 """
 
 import json
+import logging
 
 from agent_framework import AgentRunUpdateEvent, WorkflowOutputEvent
-from fastapi import APIRouter, HTTPException
+from agent_framework.exceptions import ServiceResponseException
+from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import StreamingResponse
 
 from src.schemas.schemas import WorkflowInfo, WorkflowRequest, WorkflowResponse
 from src.services.workflow_service import workflow_service
+from src.utils.retry import is_rate_limit_error
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/workflow", tags=["workflow"])
+
+
+def _get_last_useful_message(conversation):
+    """
+    Retorna a última mensagem útil da conversa, ignorando mensagens de término.
+    
+    Ignora:
+    - Mensagens do Supervisor que são apenas de término
+    - Mensagens que contêm "terminated" ou "TERMINATE" como conteúdo principal
+    """
+    if not conversation:
+        return None
+    
+    # Percorre de trás para frente procurando a última mensagem útil
+    for msg in reversed(conversation):
+        author_name = getattr(msg, "author_name", None)
+        text = getattr(msg, "text", str(msg)).strip()
+        role = getattr(msg, "role", None)
+        
+        # Ignora mensagens de término do supervisor
+        if author_name == "Supervisor":
+            # Se contém apenas TERMINATE ou mensagem de término, ignora
+            if "TERMINATE" in text.upper() or "terminated" in text.lower():
+                continue
+        
+        # Ignora mensagens vazias ou apenas com NEXT_SPEAKER
+        if not text or text.upper().strip() == "NEXT_SPEAKER: TERMINATE":
+            continue
+        
+        # Retorna a primeira mensagem útil encontrada (última na ordem original)
+        return msg
+    
+    # Se não encontrou nenhuma mensagem útil, retorna a última
+    return conversation[-1] if conversation else None
 
 
 @router.post(
@@ -31,7 +70,7 @@ router = APIRouter(prefix="/workflow", tags=["workflow"])
     **Mensagens subsequentes**: Use o `thread_id` da resposta anterior para manter o histórico.
     """,
     response_description=(
-        "Resposta contendo a conversa completa, status e thread_id "
+        "Resposta contendo a última mensagem da conversa, status e thread_id "
         "para continuidade"
     ),
     responses={
@@ -75,26 +114,51 @@ async def run_workflow(request: WorkflowRequest):
                  thread_id e author_name
 
     Returns:
-        WorkflowResponse com a conversa completa, status e thread_id
+        WorkflowResponse com a última mensagem da conversa, status e thread_id
     """
-    conversation, thread_id = await workflow_service.run_workflow(
-        request.message,
-        author_name=request.author_name,
-        thread_id=request.thread_id,
-    )
+    try:
+        conversation, thread_id = await workflow_service.run_workflow(
+            request.message,
+            author_name=request.author_name,
+            thread_id=request.thread_id,
+        )
 
-    conversation_dict = [
-        {
-            "role": str(msg.role),
-            "author_name": getattr(msg, "author_name", None),
-            "text": getattr(msg, "text", str(msg)),
-        }
-        for msg in conversation
-    ]
+        # Retorna apenas a última mensagem útil da conversa
+        last_message = _get_last_useful_message(conversation)
+        if last_message:
+            last_message_dict = {
+                "role": str(last_message.role),
+                "author_name": getattr(last_message, "author_name", None),
+                "text": getattr(last_message, "text", str(last_message)),
+            }
+            conversation_dict = [last_message_dict]
+        else:
+            conversation_dict = []
 
-    return WorkflowResponse(
-        conversation=conversation_dict, status="completed", thread_id=thread_id
-    )
+        return WorkflowResponse(
+            conversation=conversation_dict, status="completed", thread_id=thread_id
+        )
+    except ServiceResponseException as e:
+        if is_rate_limit_error(e):
+            logger.error(f"Rate limit error após retries: {str(e)}")
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    "Serviço temporariamente indisponível devido a limite de "
+                    "taxa. Tente novamente em alguns instantes."
+                ),
+            ) from e
+        logger.error(f"Erro do serviço Azure OpenAI: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Erro ao comunicar com o serviço de IA: {str(e)}",
+        ) from e
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        logger.error(f"Erro inesperado ao executar workflow: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erro interno ao executar workflow: {str(e)}",
+        ) from e
 
 
 @router.post(
@@ -108,7 +172,7 @@ async def run_workflow(request: WorkflowRequest):
 
     **Formato de eventos**:
     - `agent_update`: Atualizações durante a execução do agente
-    - `workflow_complete`: Evento final com a conversa completa
+    - `workflow_complete`: Evento final com a última mensagem da conversa
     - `error`: Erro durante a execução
 
     **Exemplo de eventos**:
@@ -116,7 +180,7 @@ async def run_workflow(request: WorkflowRequest):
     data: {"type": "agent_update", "executor_id": "Agente_SSMA",
            "text": "Buscando informações..."}
 
-    data: {"type": "workflow_complete", "conversation": [...]}
+    data: {"type": "workflow_complete", "conversation": [{"role": "assistant", ...}]}
     ```
 
     **Conversas Multi-turn**: Use `thread_id` para manter contexto, assim como no endpoint `/run`.
@@ -192,28 +256,55 @@ async def run_workflow_stream(request: WorkflowRequest):
 
                 elif isinstance(event, WorkflowOutputEvent):
                     # Formata evento de conclusão do workflow
+                    # Retorna apenas a última mensagem útil
                     conversation = event.data
-                    conversation_dict = []
-                    for msg in conversation:
-                        conversation_dict.append(
-                            {
-                                "role": (
-                                    str(msg.role) if hasattr(msg, "role") else "unknown"
-                                ),
-                                "author_name": getattr(msg, "author_name", None),
-                                "text": getattr(msg, "text", str(msg)),
-                            }
-                        )
+                    last_message = _get_last_useful_message(conversation)
+                    if last_message:
+                        last_message_dict = {
+                            "role": (
+                                str(last_message.role)
+                                if hasattr(last_message, "role")
+                                else "unknown"
+                            ),
+                            "author_name": getattr(
+                                last_message, "author_name", None
+                            ),
+                            "text": getattr(last_message, "text", str(last_message)),
+                        }
+                        conversation_dict = [last_message_dict]
+                    else:
+                        conversation_dict = []
 
                     event_data = {
                         "type": "workflow_complete",
                         "conversation": conversation_dict,
                     }
                     yield f"data: {json.dumps(event_data)}\n\n"
+        except ServiceResponseException as e:
+            if is_rate_limit_error(e):
+                logger.error(f"Rate limit error após retries: {str(e)}")
+                error_data = {
+                    "type": "error",
+                    "message": (
+                        "Serviço temporariamente indisponível devido a limite de "
+                        "taxa. Tente novamente em alguns instantes."
+                    ),
+                    "error_code": 429,
+                }
+            else:
+                logger.error(f"Erro do serviço Azure OpenAI: {str(e)}")
+                error_data = {
+                    "type": "error",
+                    "message": f"Erro ao comunicar com o serviço de IA: {str(e)}",
+                    "error_code": 503,
+                }
+            yield f"data: {json.dumps(error_data)}\n\n"
         except Exception as e:  # pylint: disable=broad-exception-caught
+            logger.error(f"Erro inesperado ao executar workflow: {str(e)}")
             error_data = {
                 "type": "error",
-                "message": str(e),
+                "message": f"Erro interno ao executar workflow: {str(e)}",
+                "error_code": 500,
             }
             yield f"data: {json.dumps(error_data)}\n\n"
 

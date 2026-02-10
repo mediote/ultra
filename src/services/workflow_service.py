@@ -2,8 +2,9 @@
 Serviço de orquestração de workflows
 """
 
-import uuid
-from typing import AsyncIterator, Dict, List, Optional, cast
+import asyncio
+import logging
+from typing import AsyncIterator, List, Optional, cast
 
 from agent_framework import (
     ChatMessage,
@@ -13,6 +14,7 @@ from agent_framework import (
 )
 # pylint: disable=no-name-in-module
 from agent_framework.azure import AzureOpenAIResponsesClient
+from agent_framework.exceptions import ServiceResponseException
 
 from src.services.agent_service import (
     create_responses_client,
@@ -23,6 +25,9 @@ from src.services.agent_service import (
     create_ssma_agent,
     create_supervisor_agent,
 )
+from src.utils.retry import is_rate_limit_error
+
+logger = logging.getLogger(__name__)
 
 
 class WorkflowService:
@@ -33,8 +38,6 @@ class WorkflowService:
         self._supervisor = None
         self._agents = {}
         self._workflow = None
-        # Armazena threads em memória: {thread_id: {"messages": [...]}}
-        self._threads: Dict[str, Dict[str, List[ChatMessage]]] = {}
 
     def _get_responses_client(self) -> AzureOpenAIResponsesClient:
         """Obtém ou cria o cliente Azure OpenAI Responses"""
@@ -66,120 +69,14 @@ class WorkflowService:
         if self._workflow is None:
             supervisor, agents = self._get_agents()
 
-            def termination_condition(messages):
-                """
-                Termina quando o supervisor diz TERMINATE
-                e não há nova mensagem do usuário
-                """
-                if len(messages) < 2:
-                    return False
-
-                # Verifica se o supervisor disse TERMINATE na última mensagem
-                last_message = messages[-1]
-                if (
-                    getattr(last_message, "author_name", None) == "Supervisor"
-                    and hasattr(last_message, "text")
-                ):
-                    text = getattr(last_message, "text", "")
-                    if "NEXT_SPEAKER: TERMINATE" in text:
-                        # Verifica se há mensagem do usuário ANTES da última
-                        # mensagem do supervisor. Se houver, não deve terminar
-                        # (o usuário fez uma nova pergunta)
-                        if len(messages) >= 2:
-                            # Pega a mensagem antes da última (que é do supervisor)
-                            message_before_supervisor = messages[-2]
-                            role = getattr(
-                                message_before_supervisor, "role", None
-                            )
-                            if role == Role.USER:
-                                # Há mensagem do usuário antes do supervisor
-                                # terminar. Isso significa nova pergunta.
-                                return False
-
-                        # Não há mensagem do usuário antes do supervisor terminar
-                        # Pode terminar
-                        return True
-
-                # Detecta loop: mesmo agente especializado 3+ vezes seguidas
-                assistants = [
-                    getattr(msg, "author_name", None)
-                    for msg in messages[-7:]
-                    if getattr(msg, "role", None) == Role.ASSISTANT
-                ]
-
-                if len(assistants) >= 3:
-                    non_supervisor = [
-                        a for a in assistants if a and a != "Supervisor"
-                    ]
-                    if len(non_supervisor) >= 3:
-                        # Verifica se o mesmo agente não-supervisor aparece
-                        # 3 vezes seguidas
-                        for i in range(len(non_supervisor) - 2):
-                            if (
-                                non_supervisor[i]
-                                == non_supervisor[i + 1]
-                                == non_supervisor[i + 2]
-                            ):
-                                return True
-
-                return False
-
             self._workflow = (
                 GroupChatBuilder()
                 .with_orchestrator(orchestrator=lambda: supervisor)
                 .participants(list(agents.values()))
-                .with_termination_condition(termination_condition)
                 .build()
             )
 
         return self._workflow
-
-    def _get_or_create_thread(
-        self, thread_id: Optional[str] = None
-    ) -> Dict[str, List[ChatMessage]]:
-        """
-        Obtém uma thread existente ou cria uma nova.
-        Retorna um dicionário com o histórico de mensagens.
-        """
-        if thread_id and thread_id in self._threads:
-            return self._threads[thread_id]
-
-        # Cria nova thread (histórico vazio)
-        new_thread_id = thread_id or str(uuid.uuid4())
-        new_thread = {"messages": []}
-        self._threads[new_thread_id] = new_thread
-        return new_thread
-
-    def _requires_history(self, user_query: str) -> bool:
-        """
-        Detecta se a pergunta do usuário requer acesso ao histórico da conversa.
-
-        Returns:
-            True se a pergunta requer histórico, False caso contrário
-        """
-        query_lower = user_query.lower().strip()
-
-        # Padrões que indicam necessidade de histórico (mais específicos)
-        history_patterns = [
-            # Referências temporais
-            "antes", "anterior", "primeiro", "último", "última", "primeira",
-            # Referências a perguntas anteriores
-            "perguntei", "perguntou", "pergunta que", "pergunta anterior",
-            # Referências a conversas anteriores
-            "disse", "falei", "falamos", "conversamos", "mencionou",
-            "mencionei", "conversa anterior", "conversa passada", "histórico",
-            # Referências a tópicos anteriores
-            "sobre isso", "sobre aquilo", "sobre o que", "referente",
-            "relacionado", "o que foi", "qual foi", "quando perguntei",
-            "onde perguntei",
-            # Memória/lembrança
-            "lembra", "lembrar", "recordar", "você lembra",
-            # Pronomes demonstrativos em contexto de referência
-            "isso que", "aquilo que", "o que eu", "qual eu",
-        ]
-
-        # Verifica se algum padrão está presente na query
-        return any(pattern in query_lower for pattern in history_patterns)
 
     async def run_workflow(
         self,
@@ -190,71 +87,59 @@ class WorkflowService:
         """
         Executa o workflow e retorna a conversa final e thread_id
 
+        Args:
+            user_query: Mensagem do usuário
+            author_name: Nome do autor (opcional, ignorado)
+            thread_id: ID da thread (opcional, ignorado - mantido para compatibilidade)
+
         Returns:
             Tuple com (conversation, thread_id)
         """
         workflow = self._get_or_create_workflow()
-        thread_data = self._get_or_create_thread(thread_id)
         final_conversation: List[ChatMessage] = []
 
         # Prepara a mensagem do usuário
-        if author_name:
-            sanitized_name = (
-                author_name.replace(" ", "_")
-                .replace("<", "")
-                .replace("|", "")
-                .replace("\\", "")
-                .replace("/", "")
-                .replace(">", "")
-            )
-            user_msg = ChatMessage(
-                role=Role.USER, text=user_query, author_name=sanitized_name
-            )
-        else:
-            user_msg = ChatMessage(role=Role.USER, text=user_query)
-
-        # Passa histórico apenas se a pergunta do usuário exigir acesso
-        # Isso evita passar histórico desnecessariamente e reduz risco
-        # de duplicatas
-        requires_history = (
-            thread_id
-            and thread_data["messages"]
-            and self._requires_history(user_query)
-        )
-        if requires_history:
-            # Filtra apenas mensagens do usuário do histórico e cria novas
-            # instâncias
-            user_messages_from_history = []
-            for msg in thread_data["messages"]:
-                if getattr(msg, "role", None) == Role.USER:
-                    # Cria nova instância para evitar IDs duplicados
-                    new_msg = ChatMessage(
-                        role=Role.USER,
-                        text=getattr(msg, "text", str(msg)),
-                        author_name=getattr(msg, "author_name", None),
-                    )
-                    user_messages_from_history.append(new_msg)
-            query_messages = user_messages_from_history + [user_msg]
-        else:
-            # Passa apenas a nova mensagem se não requer histórico
-            query_messages = [user_msg]
+        user_msg = ChatMessage(role=Role.USER, text=user_query)
+        query_messages = [user_msg]
 
         # Processa todos os eventos até receber WorkflowOutputEvent
-        async for event in workflow.run_stream(query_messages):
-            if isinstance(event, WorkflowOutputEvent):
-                # Evento final com todas as mensagens da conversa
-                final_conversation = cast(List[ChatMessage], event.data)
-                # Atualiza o histórico da thread com todas as mensagens da conversa
-                thread_data["messages"] = final_conversation
-                break
+        # Com retry automático para erros de rate limit (429)
+        max_attempts = 5
+        attempt = 0
+        wait_time = 2
 
-        # Obtém o thread_id da thread atual
-        if thread_id:
-            thread_id_used = thread_id
-        else:
-            thread_id_used = [
-                k for k, v in self._threads.items() if v == thread_data
-            ][0]
+        while attempt < max_attempts:
+            try:
+                async for event in workflow.run_stream(query_messages):
+                    if isinstance(event, WorkflowOutputEvent):
+                        # Evento final com todas as mensagens da conversa
+                        final_conversation = cast(List[ChatMessage], event.data)
+                        break
+                # Se chegou aqui, o workflow terminou com sucesso
+                break
+            except ServiceResponseException as e:
+                if not is_rate_limit_error(e):
+                    # Não é erro de rate limit, re-raise imediatamente
+                    raise
+
+                attempt += 1
+                if attempt >= max_attempts:
+                    logger.error(
+                        f"Rate limit persistente após {max_attempts} tentativas. "
+                        f"Erro: {str(e)}"
+                    )
+                    raise
+
+                logger.warning(
+                    f"Rate limit detectado (tentativa {attempt}/{max_attempts}). "
+                    f"Aguardando {wait_time}s antes de retry..."
+                )
+                await asyncio.sleep(wait_time)
+                # Backoff exponencial: 2, 4, 8, 16, 32 (máximo 60)
+                wait_time = min(wait_time * 2, 60)
+
+        # Retorna thread_id vazio (não há mais gerenciamento de threads)
+        thread_id_used = thread_id or ""
 
         return final_conversation, thread_id_used
 
@@ -269,55 +154,50 @@ class WorkflowService:
 
         Args:
             user_query: Mensagem do usuário
-            author_name: Nome do autor (opcional)
-            thread_id: ID da thread para continuar conversa (opcional)
+            author_name: Nome do autor (opcional, ignorado)
+            thread_id: ID da thread (opcional, ignorado - mantido para compatibilidade)
 
         Yields:
             Eventos do workflow (AgentRunUpdateEvent, WorkflowOutputEvent, etc)
         """
         workflow = self._get_or_create_workflow()
-        thread_data = self._get_or_create_thread(thread_id)
 
         # Prepara a mensagem do usuário
-        if author_name:
-            sanitized_name = (
-                author_name.replace(" ", "_")
-                .replace("<", "")
-                .replace("|", "")
-                .replace("\\", "")
-                .replace("/", "")
-                .replace(">", "")
-            )
-            user_msg = ChatMessage(
-                role=Role.USER, text=user_query, author_name=sanitized_name
-            )
-        else:
-            user_msg = ChatMessage(role=Role.USER, text=user_query)
+        user_msg = ChatMessage(role=Role.USER, text=user_query)
+        query_messages = [user_msg]
 
-        # Passa histórico apenas se a pergunta do usuário exigir acesso ao histórico
-        if thread_id and thread_data["messages"] and self._requires_history(user_query):
-            # Filtra apenas mensagens do usuário do histórico e cria novas instâncias
-            user_messages_from_history = []
-            for msg in thread_data["messages"]:
-                if getattr(msg, "role", None) == Role.USER:
-                    # Cria nova instância para evitar IDs duplicados
-                    new_msg = ChatMessage(
-                        role=Role.USER,
-                        text=getattr(msg, "text", str(msg)),
-                        author_name=getattr(msg, "author_name", None),
+        # Com retry automático para erros de rate limit (429)
+        max_attempts = 5
+        attempt = 0
+        wait_time = 2
+
+        while attempt < max_attempts:
+            try:
+                async for event in workflow.run_stream(query_messages):
+                    yield event
+                # Se chegou aqui, o gerador terminou com sucesso
+                return
+            except ServiceResponseException as e:
+                if not is_rate_limit_error(e):
+                    # Não é erro de rate limit, re-raise imediatamente
+                    raise
+
+                attempt += 1
+                if attempt >= max_attempts:
+                    logger.error(
+                        f"Rate limit persistente após {max_attempts} tentativas. "
+                        f"Erro: {str(e)}"
                     )
-                    user_messages_from_history.append(new_msg)
-            query_messages = user_messages_from_history + [user_msg]
-        else:
-            # Passa apenas a nova mensagem se não requer histórico
-            query_messages = [user_msg]
+                    raise
 
-        async for event in workflow.run_stream(query_messages):
-            if isinstance(event, WorkflowOutputEvent):
-                # Atualiza o histórico da thread quando o workflow termina
-                final_conversation = cast(List[ChatMessage], event.data)
-                thread_data["messages"] = final_conversation
-            yield event
+                logger.warning(
+                    f"Rate limit detectado durante streaming (tentativa "
+                    f"{attempt}/{max_attempts}). Aguardando {wait_time}s antes "
+                    f"de retry..."
+                )
+                await asyncio.sleep(wait_time)
+                # Backoff exponencial: 2, 4, 8, 16, 32 (máximo 60)
+                wait_time = min(wait_time * 2, 60)
 
     def get_agents_info(self) -> dict:
         """Retorna informações sobre os agentes disponíveis"""
