@@ -24,6 +24,18 @@ def _get_agent_response(conversation):
     Returns:
         Dict com role, author_name e text, ou None se não encontrar
     """
+    if not conversation:
+        logger.warning("Conversa vazia recebida")
+        return None
+
+    # Log para debug
+    logger.debug(f"Total de mensagens na conversa: {len(conversation)}")
+    for idx, msg in enumerate(conversation):
+        role = str(getattr(msg, "role", ""))
+        author_name = getattr(msg, "author_name", None)
+        text = getattr(msg, "text", "")[:100] if getattr(msg, "text", "") else ""
+        logger.debug(f"Mensagem {idx}: role={role}, author={author_name}, text_preview={text}")
+
     # Percorre a conversa de trás para frente procurando a última resposta útil
     for msg in reversed(conversation):
         role = str(getattr(msg, "role", ""))
@@ -32,23 +44,32 @@ def _get_agent_response(conversation):
 
         # Ignora mensagens do supervisor, tool e user
         if author_name == "Supervisor":
+            logger.debug(f"Ignorando mensagem do Supervisor: {text[:50]}")
             continue
         if role == "tool":
+            logger.debug(f"Ignorando mensagem de tool: {text[:50]}")
             continue
         if role == "user":
+            logger.debug(f"Ignorando mensagem do user: {text[:50]}")
             continue
 
         # Ignora mensagens vazias ou que parecem ser JSON de query
-        if not text or text.strip().startswith("{"):
+        if not text:
+            logger.debug("Ignorando mensagem vazia")
+            continue
+        if text.strip().startswith("{"):
+            logger.debug(f"Ignorando mensagem que parece JSON: {text[:50]}")
             continue
 
         # Retorna o objeto completo da primeira mensagem útil do agente especializado
+        logger.debug(f"Encontrada resposta útil: role={role}, author={author_name}")
         return {
             "role": role,
             "author_name": author_name,
             "text": text,
         }
 
+    logger.warning("Nenhuma resposta útil encontrada na conversa")
     return None
 
 
@@ -91,9 +112,29 @@ async def run_workflow(request: WorkflowRequest):
         agent_response = _get_agent_response(conversation)
 
         if not agent_response:
+            # Log detalhado para debug
+            logger.error(
+                f"Não foi possível obter resposta do agente. "
+                f"Conversa tem {len(conversation)} mensagens. "
+                f"Thread ID: {thread_id}"
+            )
+            # Tenta retornar a última mensagem da conversa como fallback
+            if conversation:
+                last_msg = conversation[-1]
+                logger.warning(
+                    f"Usando última mensagem como fallback: "
+                    f"role={getattr(last_msg, 'role', 'unknown')}, "
+                    f"author={getattr(last_msg, 'author_name', None)}"
+                )
+                return WorkflowResponse(
+                    role=str(getattr(last_msg, "role", "assistant")),
+                    author_name=getattr(last_msg, "author_name", None),
+                    text=getattr(last_msg, "text", "Não foi possível obter resposta do agente."),
+                    thread_id=thread_id,
+                )
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Não foi possível obter resposta do agente",
+                detail="Não foi possível obter resposta do agente. A conversa está vazia.",
             )
 
         return WorkflowResponse(
