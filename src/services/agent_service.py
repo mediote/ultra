@@ -2,6 +2,7 @@
 Serviço de criação e gerenciamento de agentes
 """
 
+# pylint: disable=no-name-in-module
 from agent_framework.azure import AzureOpenAIResponsesClient
 
 from src.core.settings import get_settings
@@ -63,11 +64,13 @@ def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em SSMA"""
     prompt = load_prompt("ssma.md")
     # Índice fixo para SSMA
-    INDEX_NAME = "ragssma"
+    index_name = "ragssma"
     search_ssma_tool = create_search_tool(
-        index_name=INDEX_NAME,
+        index_name=index_name,
         tool_name="ragssma",
-        description="Search SSMA documents using Azure AI Search (lexical / hybrid ready).",
+        description=(
+            "Search SSMA documents using Azure AI Search " "(lexical / hybrid ready)."
+        ),
     )
     return responses_client.as_agent(
         name="Agente_SSMA",
@@ -80,11 +83,13 @@ def create_esg_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em Sustentabilidade"""
     prompt = load_prompt("esg.md")
     # Índice fixo para ESG
-    INDEX_NAME = "ragsustentabilidade"
+    index_name = "ragsustentabilidade"
     search_esg_tool = create_search_tool(
-        index_name=INDEX_NAME,
+        index_name=index_name,
         tool_name="ragsustentabilidade",
-        description="Search ESG documents using Azure AI Search (lexical / hybrid ready).",
+        description=(
+            "Search ESG documents using Azure AI Search " "(lexical / hybrid ready)."
+        ),
     )
     return responses_client.as_agent(
         name="Agente_ESG",
@@ -97,12 +102,15 @@ def create_juridico_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em Jurídico"""
     prompt = load_prompt("juridico.md")
     # Índice fixo para Jurídico
-    INDEX_NAME = "ragjuridico"
+    index_name = "ragjuridico"
 
     search_juridico_tool = create_search_tool(
-        index_name=INDEX_NAME,
+        index_name=index_name,
         tool_name="ragjuridico",
-        description="Search Jurídico documents using Azure AI Search (lexical / hybrid ready).",
+        description=(
+            "Search Jurídico documents using Azure AI Search "
+            "(lexical / hybrid ready)."
+        ),
     )
     return responses_client.as_agent(
         name="Agente_Juridico",
@@ -121,14 +129,16 @@ def create_snow_agent(responses_client: AzureOpenAIResponsesClient):
 
 
 def create_gmo_agent(responses_client: AzureOpenAIResponsesClient):
-    """Cria o agente especializado em GMO (Gestão de Mudanças Organizacionais)"""
+    """Cria o agente especializado em GMO"""
     prompt = load_prompt("gmo.md")
     # Índice fixo para GMO
-    INDEX_NAME = "raggmo"
+    index_name = "raggmo"
     search_gmo_tool = create_search_tool(
-        index_name=INDEX_NAME,
+        index_name=index_name,
         tool_name="raggmo",
-        description="Search GMO documents using Azure AI Search (lexical / hybrid ready).",
+        description=(
+            "Search GMO documents using Azure AI Search " "(lexical / hybrid ready)."
+        ),
     )
     return responses_client.as_agent(
         name="Agente_GMO",

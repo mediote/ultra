@@ -23,19 +23,29 @@ class WorkflowRequest(BaseModel):
     )
     thread_id: Optional[str] = Field(
         None,
-        description="ID da thread para continuar conversa (opcional, cria nova thread se não fornecido). Use o thread_id retornado em respostas anteriores para manter contexto.",
+        description=(
+            "ID da thread para continuar conversa (opcional, cria nova thread "
+            "se não fornecido). Use o thread_id retornado em respostas "
+            "anteriores para manter contexto."
+        ),
         example="thread-12345",
     )
     stream: bool = Field(
         default=False,
-        description="Se deve retornar streaming de eventos. Use true para respostas em tempo real via Server-Sent Events.",
+        description=(
+            "Se deve retornar streaming de eventos. Use true para respostas "
+            "em tempo real via Server-Sent Events."
+        ),
         example=False,
     )
 
     model_config = {
         "json_schema_extra": {
             "example": {
-                "message": "Quais EPIs são obrigatórios para atividades em espaço confinado?",
+                "message": (
+                    "Quais EPIs são obrigatórios para atividades em "
+                    "espaço confinado?"
+                ),
                 "author_name": "João Silva",
                 "thread_id": None,
                 "stream": False,
@@ -49,7 +59,10 @@ class WorkflowResponse(BaseModel):
 
     conversation: List[dict] = Field(
         ...,
-        description="Lista de mensagens da conversa, incluindo mensagens do usuário e respostas dos agentes",
+        description=(
+            "Lista de mensagens da conversa, incluindo mensagens do usuário "
+            "e respostas dos agentes"
+        ),
     )
     status: str = Field(
         default="completed",
@@ -58,7 +71,10 @@ class WorkflowResponse(BaseModel):
     )
     thread_id: Optional[str] = Field(
         None,
-        description="ID da thread da conversa. Use este ID em requisições subsequentes para manter o contexto da conversa.",
+        description=(
+            "ID da thread da conversa. Use este ID em requisições "
+            "subsequentes para manter o contexto da conversa."
+        ),
         example="thread-12345",
     )
 
@@ -69,12 +85,20 @@ class WorkflowResponse(BaseModel):
                     {
                         "role": "user",
                         "author_name": "João Silva",
-                        "text": "Quais EPIs são obrigatórios para atividades em espaço confinado?",
+                        "text": (
+                            "Quais EPIs são obrigatórios para atividades em "
+                            "espaço confinado?"
+                        ),
                     },
                     {
                         "role": "assistant",
                         "author_name": "Agente_SSMA",
-                        "text": "De acordo com o Procedimento de Espaço Confinado, são obrigatórios capacete, calçado de segurança, luvas e proteção respiratória quando houver risco atmosférico.",
+                        "text": (
+                            "De acordo com o Procedimento de Espaço Confinado, "
+                            "são obrigatórios capacete, calçado de segurança, "
+                            "luvas e proteção respiratória quando houver "
+                            "risco atmosférico."
+                        ),
                     },
                 ],
                 "status": "completed",
@@ -93,10 +117,16 @@ class AgentMessage(BaseModel):
         example="assistant",
     )
     author_name: Optional[str] = Field(
-        None, description="Nome do autor da mensagem (nome do agente ou usuário)", example="Agente_SSMA"
+        None,
+        description=(
+            "Nome do autor da mensagem (nome do agente ou usuário)"
+        ),
+        example="Agente_SSMA",
     )
     text: str = Field(
-        ..., description="Texto da mensagem", example="De acordo com o Procedimento de Espaço Confinado..."
+        ...,
+        description="Texto da mensagem",
+        example="De acordo com o Procedimento de Espaço Confinado...",
     )
 
 
@@ -133,14 +163,19 @@ class AgentInfo(BaseModel):
     description: str = Field(
         default="",
         description="Descrição das capacidades e função do agente",
-        example="Agente especializado em Segurança, Saúde e Meio Ambiente. Consulta base de conhecimento corporativa via RAG.",
+        example=(
+            "Agente especializado em Segurança, Saúde e Meio Ambiente. "
+            "Consulta base de conhecimento corporativa via RAG."
+        ),
     )
 
     model_config = {
         "json_schema_extra": {
             "example": {
                 "name": "Agente_SSMA",
-                "description": "Agente especializado em Segurança, Saúde e Meio Ambiente",
+                "description": (
+                    "Agente especializado em Segurança, Saúde e Meio Ambiente"
+                ),
             }
         }
     }
@@ -155,12 +190,20 @@ class WorkflowInfo(BaseModel):
     description: str = Field(
         ...,
         description="Descrição do workflow e sua função",
-        example="Workflow de orquestração de agentes especializados Ultragaz",
+        example=(
+            "Workflow de orquestração de agentes especializados Ultragaz"
+        ),
     )
     agents: List[str] = Field(
         ...,
         description="Lista de nomes dos agentes participantes no workflow",
-        example=["Supervisor", "Agente_SSMA", "Agente_ESG", "Agente_Juridico", "Agente_SNOW"],
+        example=[
+            "Supervisor",
+            "Agente_SSMA",
+            "Agente_ESG",
+            "Agente_Juridico",
+            "Agente_SNOW",
+        ],
     )
 
     model_config = {
@@ -168,7 +211,13 @@ class WorkflowInfo(BaseModel):
             "example": {
                 "name": "Ultragaz Workflow",
                 "description": "Workflow de orquestração de agentes especializados",
-                "agents": ["Supervisor", "Agente_SSMA", "Agente_ESG", "Agente_Juridico", "Agente_SNOW"],
+                "agents": [
+                    "Supervisor",
+                    "Agente_SSMA",
+                    "Agente_ESG",
+                    "Agente_Juridico",
+                    "Agente_SNOW",
+                ],
             }
         }
     }

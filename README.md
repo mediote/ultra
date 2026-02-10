@@ -1,4 +1,4 @@
-# Ultragaz Hub de Demandas - Orchestration Agent
+# Hub de Demandas - Agent
 
 Sistema de agentes especializados com supervisor orquestrador utilizando Microsoft Agent Framework e Azure OpenAI Responses API para respostas baseadas em RAG.
 
@@ -11,14 +11,15 @@ Sistema de agentes especializados com supervisor orquestrador utilizando Microso
 - [API e Documentação](#api-e-documentação)
 - [Agentes](#agentes)
 - [Desenvolvimento](#desenvolvimento)
+- [Deploy](#deploy)
 
 ## 🎯 Visão Geral
 
 Sistema de orquestração de agentes especializados que respondem perguntas sobre diferentes áreas da Ultragaz:
 
 - **Supervisor**: Orquestrador que roteia perguntas para agentes especializados
-- **Agentes com RAG**: SSMA, ESG e GMO consultam base de conhecimento corporativa
-- **Agentes Especializados**: Jurídico e SNOW para áreas específicas
+- **Agentes com RAG**: SSMA, ESG, Jurídico e GMO consultam base de conhecimento corporativa
+- **Agentes Especializados**: SNOW para processos de TI
 
 **Tecnologias:**
 - Microsoft Agent Framework
@@ -30,9 +31,9 @@ Sistema de orquestração de agentes especializados que respondem perguntas sobr
 
 ### Pré-requisitos
 
-- Python 3.9+ ou Docker 20.10+
+- Python 3.10+ ou Docker 20.10+
 - Azure OpenAI com Responses API
-- Azure AI Search (para agentes SSMA, ESG e GMO)
+- Azure AI Search (para agentes SSMA, ESG, Jurídico e GMO)
 
 ### Instalação
 
@@ -69,9 +70,9 @@ AZURE_OPENAI_API_VERSION=preview
 AZURE_SEARCH_ENDPOINT=https://seu-recurso.search.windows.net
 AZURE_SEARCH_API_KEY=sua-chave-api
 AZURE_SEARCH_TOP_K=5
-
-# Nota: Os índices específicos de cada agente estão configurados diretamente no código
 ```
+
+**Nota:** Os índices específicos de cada agente estão configurados diretamente no código.
 
 ## 🚀 Uso
 
@@ -87,7 +88,7 @@ docker-compose up
 **DevUI (Interface de Teste):**
 ```bash
 python run_devui.py
-# Acesse http://localhost:8080
+# Acesse http://localhost:8081
 ```
 
 A API estará disponível em `http://localhost:8000`
@@ -116,7 +117,7 @@ O Swagger inclui documentação completa, exemplos e testes interativos de todos
 | **Supervisor** | Orquestrador que roteia perguntas | ❌ |
 | **SSMA** | Segurança, Saúde e Meio Ambiente | ✅ |
 | **ESG** | Sustentabilidade e Governança | ✅ |
-| **Jurídico** | Questões legais e contratuais | ❌ |
+| **Jurídico** | Questões legais e contratuais | ✅ |
 | **SNOW** | ServiceNow e processos de TI | ❌ |
 | **GMO** | Gestão de Mudanças Organizacionais | ✅ |
 
@@ -133,23 +134,26 @@ O Swagger inclui documentação completa, exemplos e testes interativos de todos
 
 ```
 src/
-├── core/settings.py      # Configurações
-├── prompts/              # Prompts dos agentes (.md)
-├── routes/               # Rotas FastAPI
-├── services/             # Lógica de negócio
-├── schemas/              # Schemas Pydantic
-├── tools/                # Tools dos agentes (RAG)
-└── main.py               # Aplicação FastAPI
+├── core/          # Configurações
+├── prompts/       # Prompts dos agentes (.md)
+├── routes/        # Rotas FastAPI
+├── services/      # Lógica de negócio
+├── schemas/       # Schemas Pydantic
+├── tools/         # Tools dos agentes (RAG)
+└── main.py        # Aplicação FastAPI
 ```
 
 ### Comandos Úteis
 
 ```bash
-# Linter
-pylint src/
+# Instalar dependências
+pip install -r requirements.txt
 
 # Executar em desenvolvimento
 uvicorn src.main:app --reload
+
+# Verificar qualidade do código
+pylint src/ --rcfile=.pylintrc
 
 # Docker
 docker-compose up --build
