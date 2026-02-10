@@ -38,7 +38,7 @@ def create_responses_client() -> AzureOpenAIResponsesClient:
         raise ValueError("AZURE_OPENAI_API_KEY não configurado no arquivo .env")
 
     # Remove barra final do endpoint se houver
-    endpoint = settings.azure_openai_endpoint.rstrip("/")
+    endpoint: str = str(settings.azure_openai_endpoint).rstrip("/")
 
     # API version deve ser "preview" para Responses API
     api_version = settings.azure_openai_api_version
