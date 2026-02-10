@@ -18,6 +18,35 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/workflow", tags=["workflow"])
 
 
+def _get_agent_response_text(conversation):
+    """
+    Extrai apenas o texto da resposta final do agente especializado.
+    Ignora mensagens do supervisor, tool e user.
+    """
+    # Percorre a conversa de trás para frente procurando a última resposta útil
+    for msg in reversed(conversation):
+        role = str(getattr(msg, "role", ""))
+        author_name = getattr(msg, "author_name", None)
+        text = getattr(msg, "text", "")
+
+        # Ignora mensagens do supervisor, tool e user
+        if author_name == "Supervisor":
+            continue
+        if role == "tool":
+            continue
+        if role == "user":
+            continue
+
+        # Ignora mensagens vazias ou que parecem ser JSON de query
+        if not text or text.strip().startswith("{"):
+            continue
+
+        # Retorna o texto da primeira mensagem útil do agente especializado
+        return text
+
+    return ""
+
+
 @router.post(
     "/run",
     summary="Executar workflow",
@@ -78,56 +107,31 @@ async def run_workflow(request: WorkflowRequest):
                 if isinstance(event, AgentResponseUpdate):
                     text_chunk = event.data
                     if text_chunk:
-                        chunk_data = {
-                            "type": "chunk",
-                            "text": text_chunk,
-                        }
-                        yield (
-                            f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
-                        )
+                        # Envia apenas o texto puro, sem prefixo data:
+                        yield text_chunk
 
                 # WorkflowOutputEvent: evento final com conversa completa
                 elif isinstance(event, WorkflowOutputEvent):
                     conversation = event.data
 
-                    # Converte todas as mensagens para dicionário
-                    for msg in conversation:
-                        conversation_dict.append({
-                            "role": str(getattr(msg, "role", "unknown")),
-                            "author_name": getattr(msg, "author_name", None),
-                            "text": getattr(msg, "text", str(msg)),
-                        })
-
                     # Atualiza thread no service
                     workflow_service.update_thread(thread_id_used, conversation)
 
-                    # Envia evento final
-                    complete_data = {
-                        "type": "complete",
-                        "conversation": conversation_dict,
-                        "thread_id": thread_id,
-                    }
-                    yield (
-                        f"data: {json.dumps(complete_data, ensure_ascii=False)}\n\n"
-                    )
+                    # Extrai apenas o texto da resposta do agente especializado
+                    agent_text = _get_agent_response_text(conversation)
+
+                    # Envia apenas o texto puro da resposta do agente, sem prefixo data:
+                    yield agent_text
                     return
 
         except ServiceResponseException as e:
             logger.error(f"Erro do serviço Azure OpenAI: {str(e)}")
-            error_data = {
-                "type": "error",
-                "message": f"Erro ao comunicar com o serviço de IA: {str(e)}",
-                "error_code": 503,
-            }
-            yield f"data: {json.dumps(error_data)}\n\n"
+            error_message = f"Erro ao comunicar com o serviço de IA: {str(e)}"
+            yield error_message
         except Exception as e:  # pylint: disable=broad-exception-caught
             logger.error(f"Erro inesperado ao executar workflow: {str(e)}")
-            error_data = {
-                "type": "error",
-                "message": f"Erro interno ao executar workflow: {str(e)}",
-                "error_code": 500,
-            }
-            yield f"data: {json.dumps(error_data)}\n\n"
+            error_message = f"Erro interno ao executar workflow: {str(e)}"
+            yield error_message
 
     return StreamingResponse(
         generate(),

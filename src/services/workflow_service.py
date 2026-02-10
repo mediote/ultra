@@ -5,20 +5,16 @@ Serviço de orquestração de workflows
 import uuid
 from typing import Dict, List, Optional, cast
 
-from agent_framework import (
-    ChatMessage,
-    GroupChatBuilder,
-    Role,
-    WorkflowOutputEvent,
-)
+from agent_framework import ChatMessage, GroupChatBuilder, Role, WorkflowOutputEvent
+
 # pylint: disable=no-name-in-module
 from agent_framework.azure import AzureOpenAIResponsesClient
 
 from src.services.agent_service import (
-    create_responses_client,
     create_esg_agent,
     create_gmo_agent,
     create_juridico_agent,
+    create_responses_client,
     create_snow_agent,
     create_ssma_agent,
     create_supervisor_agent,
@@ -80,7 +76,7 @@ class WorkflowService:
     ) -> tuple[List[ChatMessage], str]:
         """
         Prepara mensagens para o workflow e gerencia threads.
-        
+
         Returns:
             Tuple com (mensagens, thread_id)
         """

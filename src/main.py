@@ -63,6 +63,7 @@ app.add_middleware(
     expose_headers=["*"],
 )
 
+
 # Rota de health check (necessária para Docker healthcheck)
 @app.get("/health")
 async def health_check():
