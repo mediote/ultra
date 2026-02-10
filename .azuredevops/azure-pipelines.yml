@@ -36,11 +36,11 @@ stages:
     - script: |
         pylint src/ --rcfile=.pylintrc --fail-under=8.0
       displayName: "Run Pylint (min score: 8.0)"
-      continueOnError: false
 
 - stage: Build
   displayName: "Build"
   dependsOn: Lint
+  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
   jobs:
   - job: BuildImage
     pool:
@@ -72,6 +72,7 @@ stages:
 - stage: Deploy
   displayName: "Deploy"
   dependsOn: Build
+  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
   jobs:
     - job: DeployContainerApp
       displayName: "Update Container App"
