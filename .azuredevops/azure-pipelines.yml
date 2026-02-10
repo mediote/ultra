@@ -71,7 +71,7 @@ stages:
 - stage: Deploy
   displayName: "Deploy"
   dependsOn: Build
-  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  condition: and(succeeded('Build'), ne(variables['Build.Reason'], 'PullRequest'))
   jobs:
     - job: DeployContainerApp
       displayName: "Update Container App"
