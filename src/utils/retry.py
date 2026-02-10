@@ -30,13 +30,43 @@ def is_rate_limit_error(exception: Exception) -> bool:
         True se for erro 429, False caso contrário
     """
     if isinstance(exception, ServiceResponseException):
+        # Tenta acessar error_code de diferentes formas
         error_code = getattr(exception, "error_code", None)
         if error_code == 429:
             return True
-        # Verifica também na mensagem de erro
-        error_message = str(exception).lower()
-        if "429" in error_message or "too many requests" in error_message:
+        
+        # Verifica também no atributo status_code se existir
+        status_code = getattr(exception, "status_code", None)
+        if status_code == 429:
             return True
+        
+        # Verifica na mensagem de erro completa
+        error_message = str(exception).lower()
+        error_repr = repr(exception).lower()
+        
+        # Verifica múltiplos padrões
+        rate_limit_patterns = [
+            "429",
+            "too many requests",
+            "rate limit",
+            "too_many_requests",
+        ]
+        
+        for pattern in rate_limit_patterns:
+            if pattern in error_message or pattern in error_repr:
+                logger.debug(
+                    f"Rate limit detectado via padrão '{pattern}': {exception}"
+                )
+                return True
+        
+        # Verifica se há um dicionário de erro com código 429
+        if hasattr(exception, "error") and isinstance(exception.error, dict):
+            error_dict = exception.error
+            if error_dict.get("code") == "too_many_requests":
+                return True
+            if "429" in str(error_dict):
+                return True
+    
     return False
 
 
