@@ -12,9 +12,19 @@ from src.tools.search_vector_index import create_search_tool
 settings = get_settings()
 
 
-def load_prompt(filename: str) -> str:
-    """Carrega um prompt de um arquivo .md"""
-    prompt_path = settings.prompts_dir / filename
+def load_prompt(filename: str, subfolder: str = None) -> str:
+    """
+    Carrega um prompt de um arquivo .md
+
+    Args:
+        filename: Nome do arquivo (ex: "orquestrador.md")
+        subfolder: Subpasta dentro de prompts (ex: "groupchat")
+    """
+    if subfolder:
+        prompt_path = settings.prompts_dir / subfolder / filename
+    else:
+        prompt_path = settings.prompts_dir / filename
+
     if prompt_path.exists():
         with open(prompt_path, "r", encoding="utf-8") as f:
             content = f.read()
@@ -52,17 +62,23 @@ def create_responses_client() -> AzureOpenAIResponsesClient:
 
 
 def create_supervisor_agent(responses_client: AzureOpenAIResponsesClient):
-    """Cria o agente supervisor/orquestrador"""
-    prompt = load_prompt("supervisor.md")
+    """
+    Cria o agente orquestrador
+
+    Args:
+        responses_client: Cliente Azure OpenAI Responses
+    """
+    prompt = load_prompt("orquestrador.md", subfolder="groupchat")
+
     return responses_client.as_agent(
-        name="Supervisor",
+        name="Agent_Orquestrador",
         instructions=prompt,
     )
 
 
 def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em SSMA"""
-    prompt = load_prompt("ssma.md")
+    prompt = load_prompt("ssma.md", subfolder="groupchat")
     # Índice fixo para SSMA
     index_name = "ragssma"
     search_ssma_tool = create_search_tool(
@@ -81,7 +97,7 @@ def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
 
 def create_esg_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em Sustentabilidade"""
-    prompt = load_prompt("esg.md")
+    prompt = load_prompt("esg.md", subfolder="groupchat")
     # Índice fixo para ESG
     index_name = "ragsustentabilidade"
     search_esg_tool = create_search_tool(
@@ -100,7 +116,7 @@ def create_esg_agent(responses_client: AzureOpenAIResponsesClient):
 
 def create_juridico_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em Jurídico"""
-    prompt = load_prompt("juridico.md")
+    prompt = load_prompt("juridico.md", subfolder="groupchat")
     # Índice fixo para Jurídico
     index_name = "ragjuridico"
 
@@ -121,7 +137,7 @@ def create_juridico_agent(responses_client: AzureOpenAIResponsesClient):
 
 def create_snow_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em SNOW (ServiceNow)"""
-    prompt = load_prompt("snow.md")
+    prompt = load_prompt("snow.md", subfolder="groupchat")
     return responses_client.as_agent(
         name="Agente_SNOW",
         instructions=prompt,
@@ -130,7 +146,7 @@ def create_snow_agent(responses_client: AzureOpenAIResponsesClient):
 
 def create_gmo_agent(responses_client: AzureOpenAIResponsesClient):
     """Cria o agente especializado em GMO"""
-    prompt = load_prompt("gmo.md")
+    prompt = load_prompt("gmo.md", subfolder="groupchat")
     # Índice fixo para GMO
     index_name = "raggmo"
     search_gmo_tool = create_search_tool(
@@ -144,4 +160,13 @@ def create_gmo_agent(responses_client: AzureOpenAIResponsesClient):
         name="Agente_GMO",
         instructions=prompt,
         tools=[search_gmo_tool],
+    )
+
+
+def create_geral_agent(responses_client: AzureOpenAIResponsesClient):
+    """Cria o agente Ultra para responder sobre capacidades do sistema"""
+    prompt = load_prompt("ultra.md", subfolder="groupchat")
+    return responses_client.as_agent(
+        name="Agent_Ultra",
+        instructions=prompt,
     )
