@@ -5,7 +5,7 @@ Aplicação FastAPI principal
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.routes import agent, health, workflow
+from src.routes import workflow
 
 # Cria a aplicação FastAPI
 app = FastAPI(
@@ -19,7 +19,6 @@ app = FastAPI(
     * **Agentes Especializados**: SSMA, ESG, Jurídico, SNOW e GMO
     * **RAG (Retrieval-Augmented Generation)**: Agentes SSMA, ESG, Jurídico e GMO consultam base de conhecimento corporativa
     * **Conversas Multi-turn**: Suporte a conversas contínuas através de threads
-    * **Streaming**: Respostas em tempo real via Server-Sent Events
 
     ## Autenticação
 
@@ -46,21 +45,10 @@ app = FastAPI(
         {
             "name": "workflow",
             "description": (
-                "Endpoints para execução de workflows de orquestração de "
+                "Endpoint para execução de workflows de orquestração de "
                 "agentes. Permite enviar mensagens e receber respostas dos "
                 "agentes especializados."
             ),
-        },
-        {
-            "name": "agent",
-            "description": (
-                "Endpoints para consultar informações sobre os agentes "
-                "disponíveis no sistema."
-            ),
-        },
-        {
-            "name": "health",
-            "description": "Endpoints de health check e status da aplicação.",
         },
     ],
 )
@@ -72,42 +60,16 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
 )
+
+
+# Rota de health check (necessária para Docker healthcheck)
+@app.get("/health")
+async def health_check():
+    """Health check endpoint para monitoramento"""
+    return {"status": "ok"}
+
 
 # Registra as rotas
-app.include_router(health.router)
 app.include_router(workflow.router)
-app.include_router(agent.router)
-
-
-@app.get(
-    "/",
-    summary="Informações da API",
-    description=(
-        "Retorna informações básicas sobre a API e endpoints disponíveis."
-    ),
-    tags=["root"],
-    response_description=(
-        "Informações da API incluindo nome, versão e endpoints disponíveis"
-    ),
-)
-async def root():
-    """
-    Endpoint raiz que retorna informações sobre a API.
-
-    Retorna:
-    - Nome da aplicação
-    - Versão
-    - Descrição
-    - Lista de endpoints disponíveis
-    """
-    return {
-        "name": "Ultragaz Orchestration Agent",
-        "version": "1.0.0",
-        "description": "API de orquestração de agentes Ultragaz",
-        "endpoints": {
-            "health": "/health",
-            "workflow": "/workflow",
-            "agent": "/agent",
-        },
-    }

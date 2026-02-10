@@ -2,22 +2,19 @@
 Serviço de orquestração de workflows
 """
 
-from typing import AsyncIterator, List, Optional, cast
+import uuid
+from typing import Dict, List, Optional, cast
 
-from agent_framework import (
-    ChatMessage,
-    GroupChatBuilder,
-    Role,
-    WorkflowOutputEvent,
-)
+from agent_framework import ChatMessage, GroupChatBuilder, Role, WorkflowOutputEvent
+
 # pylint: disable=no-name-in-module
 from agent_framework.azure import AzureOpenAIResponsesClient
 
 from src.services.agent_service import (
-    create_responses_client,
     create_esg_agent,
     create_gmo_agent,
     create_juridico_agent,
+    create_responses_client,
     create_snow_agent,
     create_ssma_agent,
     create_supervisor_agent,
@@ -32,6 +29,8 @@ class WorkflowService:
         self._supervisor = None
         self._agents = {}
         self._workflow = None
+        # Armazena histórico de threads: {thread_id: [ChatMessage, ...]}
+        self._threads: Dict[str, List[ChatMessage]] = {}
 
     def _get_responses_client(self) -> AzureOpenAIResponsesClient:
         """Obtém ou cria o cliente Azure OpenAI Responses"""
@@ -72,133 +71,63 @@ class WorkflowService:
 
         return self._workflow
 
+    def _prepare_messages(
+        self, user_query: str, thread_id: Optional[str] = None
+    ) -> tuple[List[ChatMessage], str]:
+        """
+        Prepara mensagens para o workflow e gerencia threads.
+
+        Returns:
+            Tuple com (mensagens, thread_id)
+        """
+        # Obtém ou cria thread
+        if thread_id and thread_id in self._threads:
+            thread_history = self._threads[thread_id]
+            thread_id_used = thread_id
+        else:
+            thread_id_used = thread_id or str(uuid.uuid4())
+            thread_history = []
+            self._threads[thread_id_used] = []
+
+        # Prepara mensagens
+        user_msg = ChatMessage(role=Role.USER, text=user_query)
+        messages = thread_history + [user_msg] if thread_history else [user_msg]
+
+        return messages, thread_id_used
+
+    def get_workflow_and_messages(
+        self, user_query: str, thread_id: Optional[str] = None
+    ) -> tuple:
+        """
+        Retorna workflow e mensagens preparadas para uso em streaming.
+        """
+        workflow = self._get_or_create_workflow()
+        messages, thread_id_used = self._prepare_messages(user_query, thread_id)
+        return workflow, messages, thread_id_used
+
+    def update_thread(self, thread_id: str, conversation: List[ChatMessage]) -> None:
+        """Atualiza o histórico de uma thread"""
+        self._threads[thread_id] = conversation
+
     async def run_workflow(
         self,
         user_query: str,
-        author_name: Optional[str] = None,
         thread_id: Optional[str] = None,
     ) -> tuple[List[ChatMessage], str]:
         """
         Executa o workflow e retorna a conversa final e thread_id
-
-        Args:
-            user_query: Mensagem do usuário
-            author_name: Nome do autor (opcional, ignorado)
-            thread_id: ID da thread (opcional, ignorado - mantido para compatibilidade)
-
-        Returns:
-            Tuple com (conversation, thread_id)
         """
         workflow = self._get_or_create_workflow()
-        final_conversation: List[ChatMessage] = []
+        messages, thread_id_used = self._prepare_messages(user_query, thread_id)
 
-        # Prepara a mensagem do usuário
-        user_msg = ChatMessage(role=Role.USER, text=user_query)
-        query_messages = [user_msg]
-
-        # Processa todos os eventos até receber WorkflowOutputEvent
-        async for event in workflow.run_stream(query_messages):
+        # Processa eventos até receber WorkflowOutputEvent
+        async for event in workflow.run_stream(messages):
             if isinstance(event, WorkflowOutputEvent):
-                # Evento final com todas as mensagens da conversa
                 final_conversation = cast(List[ChatMessage], event.data)
-                break
+                self._threads[thread_id_used] = final_conversation
+                return final_conversation, thread_id_used
 
-        # Retorna thread_id vazio (não há mais gerenciamento de threads)
-        thread_id_used = thread_id or ""
-
-        return final_conversation, thread_id_used
-
-    async def run_workflow_stream(
-        self,
-        user_query: str,
-        author_name: Optional[str] = None,
-        thread_id: Optional[str] = None,
-    ) -> AsyncIterator:
-        """
-        Executa o workflow com streaming de eventos
-
-        Args:
-            user_query: Mensagem do usuário
-            author_name: Nome do autor (opcional, ignorado)
-            thread_id: ID da thread (opcional, ignorado - mantido para compatibilidade)
-
-        Yields:
-            Eventos do workflow (AgentRunUpdateEvent, WorkflowOutputEvent, etc)
-        """
-        workflow = self._get_or_create_workflow()
-
-        # Prepara a mensagem do usuário
-        user_msg = ChatMessage(role=Role.USER, text=user_query)
-        query_messages = [user_msg]
-
-        # Executa o workflow com streaming
-        async for event in workflow.run_stream(query_messages):
-            yield event
-
-    def get_agents_info(self) -> dict:
-        """Retorna informações sobre os agentes disponíveis"""
-        supervisor, agents = self._get_agents()
-
-        # Descrições padrão para cada agente
-        default_descriptions = {
-            "Supervisor": (
-                "Orquestrador que direciona perguntas para os agentes "
-                "especializados apropriados"
-            ),
-            "Agente_SSMA": (
-                "Agente especializado em Segurança, Saúde e Meio Ambiente. "
-                "Consulta base de conhecimento corporativa via RAG."
-            ),
-            "Agente_ESG": (
-                "Agente especializado em Environmental, Social and Governance. "
-                "Consulta base de conhecimento corporativa via RAG."
-            ),
-            "Agente_Juridico": (
-                "Agente especializado em questões legais, contratuais e "
-                "de conformidade"
-            ),
-            "Agente_SNOW": (
-                "Agente especializado em ServiceNow e processos de TI"
-            ),
-        }
-
-        supervisor_desc = getattr(supervisor, "description", None)
-        agents_info = {
-            "Supervisor": {
-                "name": supervisor.name,
-                "description": (
-                    supervisor_desc
-                    or default_descriptions.get(
-                        "Supervisor", "Agente supervisor"
-                    )
-                ),
-            },
-        }
-
-        for name, agent in agents.items():
-            agent_desc = getattr(agent, "description", None)
-            agents_info[name] = {
-                "name": agent.name,
-                "description": (
-                    agent_desc
-                    or default_descriptions.get(name, f"Agente {name}")
-                ),
-            }
-
-        return agents_info
-
-    def get_workflow_info(self) -> dict:
-        """Retorna informações sobre o workflow"""
-        _, agents = self._get_agents()
-
-        return {
-            "name": "ultragaz_workflow",
-            "description": (
-                "Workflow de orquestração Ultragaz com Supervisor e "
-                "agentes especializados"
-            ),
-            "agents": ["Supervisor"] + list(agents.keys()),
-        }
+        return [], thread_id_used
 
 
 # Instância singleton do serviço

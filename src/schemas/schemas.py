@@ -2,7 +2,7 @@
 Schemas Pydantic para requisições e respostas da API
 """
 
-from typing import List, Optional
+from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -30,14 +30,6 @@ class WorkflowRequest(BaseModel):
         ),
         example="thread-12345",
     )
-    stream: bool = Field(
-        default=False,
-        description=(
-            "Se deve retornar streaming de eventos. Use true para respostas "
-            "em tempo real via Server-Sent Events."
-        ),
-        example=False,
-    )
 
     model_config = {
         "json_schema_extra": {
@@ -48,7 +40,6 @@ class WorkflowRequest(BaseModel):
                 ),
                 "author_name": "João Silva",
                 "thread_id": None,
-                "stream": False,
             }
         }
     }
@@ -57,167 +48,37 @@ class WorkflowRequest(BaseModel):
 class WorkflowResponse(BaseModel):
     """Schema para resposta de execução de workflow"""
 
-    conversation: List[dict] = Field(
+    role: str = Field(
         ...,
-        description=(
-            "Lista de mensagens da conversa, incluindo mensagens do usuário "
-            "e respostas dos agentes"
-        ),
+        description="Role da mensagem (assistant, user, etc.)",
+        example="assistant",
     )
-    status: str = Field(
-        default="completed",
-        description="Status da execução do workflow",
-        example="completed",
-    )
-    thread_id: Optional[str] = Field(
+    author_name: Optional[str] = Field(
         None,
-        description=(
-            "ID da thread da conversa. Use este ID em requisições "
-            "subsequentes para manter o contexto da conversa."
-        ),
+        description="Nome do autor/agente que gerou a resposta",
+        example="Agente_GMO",
+    )
+    text: str = Field(
+        ...,
+        description="Texto da resposta do agente especializado",
+        example="Um agente de GMO é responsável por planejar...",
+    )
+    thread_id: str = Field(
+        ...,
+        description="ID da thread para continuar a conversa",
         example="thread-12345",
     )
 
     model_config = {
         "json_schema_extra": {
             "example": {
-                "conversation": [
-                    {
-                        "role": "user",
-                        "author_name": "João Silva",
-                        "text": (
-                            "Quais EPIs são obrigatórios para atividades em "
-                            "espaço confinado?"
-                        ),
-                    },
-                    {
-                        "role": "assistant",
-                        "author_name": "Agente_SSMA",
-                        "text": (
-                            "De acordo com o Procedimento de Espaço Confinado, "
-                            "são obrigatórios capacete, calçado de segurança, "
-                            "luvas e proteção respiratória quando houver "
-                            "risco atmosférico."
-                        ),
-                    },
-                ],
-                "status": "completed",
-                "thread_id": "thread-12345",
-            }
-        }
-    }
-
-
-class AgentMessage(BaseModel):
-    """Schema para mensagem de agente"""
-
-    role: str = Field(
-        ...,
-        description="Role da mensagem (user, assistant, system, etc)",
-        example="assistant",
-    )
-    author_name: Optional[str] = Field(
-        None,
-        description=(
-            "Nome do autor da mensagem (nome do agente ou usuário)"
-        ),
-        example="Agente_SSMA",
-    )
-    text: str = Field(
-        ...,
-        description="Texto da mensagem",
-        example="De acordo com o Procedimento de Espaço Confinado...",
-    )
-
-
-class HealthResponse(BaseModel):
-    """Schema para resposta de health check"""
-
-    status: str = Field(
-        default="healthy",
-        description="Status do serviço. Valores possíveis: 'healthy', 'unhealthy'",
-        example="healthy",
-    )
-    version: str = Field(
-        default="1.0.0", description="Versão da API", example="1.0.0"
-    )
-
-    model_config = {
-        "json_schema_extra": {
-            "example": {
-                "status": "healthy",
-                "version": "1.0.0",
-            }
-        }
-    }
-
-
-class AgentInfo(BaseModel):
-    """Schema para informações de um agente"""
-
-    name: str = Field(
-        ...,
-        description="Nome do agente (identificador único)",
-        example="Agente_SSMA",
-    )
-    description: str = Field(
-        default="",
-        description="Descrição das capacidades e função do agente",
-        example=(
-            "Agente especializado em Segurança, Saúde e Meio Ambiente. "
-            "Consulta base de conhecimento corporativa via RAG."
-        ),
-    )
-
-    model_config = {
-        "json_schema_extra": {
-            "example": {
-                "name": "Agente_SSMA",
-                "description": (
-                    "Agente especializado em Segurança, Saúde e Meio Ambiente"
+                "role": "assistant",
+                "author_name": "Agente_GMO",
+                "text": (
+                    "Um agente de GMO é responsável por planejar e coordenar "
+                    "projetos de gestão de mudanças organizacionais..."
                 ),
-            }
-        }
-    }
-
-
-class WorkflowInfo(BaseModel):
-    """Schema para informações de um workflow"""
-
-    name: str = Field(
-        ..., description="Nome do workflow", example="Ultragaz Workflow"
-    )
-    description: str = Field(
-        ...,
-        description="Descrição do workflow e sua função",
-        example=(
-            "Workflow de orquestração de agentes especializados Ultragaz"
-        ),
-    )
-    agents: List[str] = Field(
-        ...,
-        description="Lista de nomes dos agentes participantes no workflow",
-        example=[
-            "Supervisor",
-            "Agente_SSMA",
-            "Agente_ESG",
-            "Agente_Juridico",
-            "Agente_SNOW",
-        ],
-    )
-
-    model_config = {
-        "json_schema_extra": {
-            "example": {
-                "name": "Ultragaz Workflow",
-                "description": "Workflow de orquestração de agentes especializados",
-                "agents": [
-                    "Supervisor",
-                    "Agente_SSMA",
-                    "Agente_ESG",
-                    "Agente_Juridico",
-                    "Agente_SNOW",
-                ],
+                "thread_id": "thread-12345",
             }
         }
     }
