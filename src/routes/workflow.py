@@ -2,12 +2,15 @@
 Rotas de orquestração de workflows
 """
 
+import json
 import logging
 
+from agent_framework import AgentResponseUpdate, WorkflowOutputEvent
 from agent_framework.exceptions import ServiceResponseException
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 
-from src.schemas.schemas import WorkflowRequest, WorkflowResponse
+from src.schemas.schemas import WorkflowRequest
 from src.services.workflow_service import workflow_service
 
 logger = logging.getLogger(__name__)
@@ -15,42 +18,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/workflow", tags=["workflow"])
 
 
-def _get_last_useful_message(conversation):
-    """
-    Retorna a última mensagem útil da conversa, ignorando mensagens de término.
-    
-    Ignora:
-    - Mensagens do Supervisor que são apenas de término
-    - Mensagens que contêm "terminated" ou "TERMINATE" como conteúdo principal
-    """
-    if not conversation:
-        return None
-    
-    # Percorre de trás para frente procurando a última mensagem útil
-    for msg in reversed(conversation):
-        author_name = getattr(msg, "author_name", None)
-        text = getattr(msg, "text", str(msg)).strip()
-        
-        # Ignora mensagens de término do supervisor
-        if author_name == "Supervisor":
-            # Se contém apenas TERMINATE ou mensagem de término, ignora
-            if "TERMINATE" in text.upper() or "terminated" in text.lower():
-                continue
-        
-        # Ignora mensagens vazias ou apenas com NEXT_SPEAKER
-        if not text or text.upper().strip() == "NEXT_SPEAKER: TERMINATE":
-            continue
-        
-        # Retorna a primeira mensagem útil encontrada (última na ordem original)
-        return msg
-    
-    # Se não encontrou nenhuma mensagem útil, retorna a última
-    return conversation[-1] if conversation else None
-
-
 @router.post(
     "/run",
-    response_model=WorkflowResponse,
     summary="Executar workflow",
     description="""
     Executa o workflow de orquestração de agentes com uma mensagem do usuário.
@@ -63,86 +32,109 @@ def _get_last_useful_message(conversation):
     **Primeira mensagem**: Não forneça `thread_id` para criar uma nova conversa.
 
     **Mensagens subsequentes**: Use o `thread_id` da resposta anterior para manter o histórico.
+
+    **Streaming**: A resposta é enviada em streaming via Server-Sent Events (SSE).
     """,
-    response_description=(
-        "Resposta contendo a última mensagem da conversa, status e thread_id "
-        "para continuidade"
-    ),
+    response_description="Stream de eventos SSE com atualizações em tempo real",
     responses={
         200: {
-            "description": "Workflow executado com sucesso",
-            "content": {
-                "application/json": {
-                    "example": {
-                        "conversation": [
-                            {
-                                "role": "user",
-                                "author_name": "João Silva",
-                                "text": "Quais EPIs são obrigatórios?",
-                            },
-                            {
-                                "role": "assistant",
-                                "author_name": "Agente_SSMA",
-                                "text": "De acordo com o Procedimento...",
-                            },
-                        ],
-                        "status": "completed",
-                        "thread_id": "thread-12345",
-                    }
-                }
-            },
+            "description": "Stream de eventos iniciado",
+            "content": {"text/event-stream": {}},
         },
         500: {
             "description": "Erro interno do servidor",
-            "content": {
-                "application/json": {"example": {"detail": "Erro ao executar workflow"}}
-            },
+            "content": {"text/event-stream": {}},
         },
     },
 )
 async def run_workflow(request: WorkflowRequest):
     """
-    Executa o workflow com a mensagem do usuário.
+    Executa o workflow com streaming de eventos em tempo real.
 
     Args:
-        request: Requisição contendo a mensagem do usuário e opcionalmente
-                 thread_id e author_name
+        request: Requisição contendo a mensagem do usuário e opcionalmente thread_id
 
     Returns:
-        WorkflowResponse com a última mensagem da conversa, status e thread_id
+        StreamingResponse com eventos SSE contendo atualizações em tempo real
     """
-    try:
-        conversation, thread_id = await workflow_service.run_workflow(
-            request.message,
-            thread_id=request.thread_id,
-        )
 
-        # Retorna apenas a última mensagem útil da conversa
-        last_message = _get_last_useful_message(conversation)
-        if last_message:
-            last_message_dict = {
-                "role": str(last_message.role),
-                "author_name": getattr(last_message, "author_name", None),
-                "text": getattr(last_message, "text", str(last_message)),
-            }
-            conversation_dict = [last_message_dict]
-        else:
+    async def generate():
+        """Gerador assíncrono que produz eventos SSE"""
+        try:
+            # Obtém workflow e mensagens preparadas
+            workflow, messages, thread_id_used = (
+                workflow_service.get_workflow_and_messages(
+                    request.message,
+                    thread_id=request.thread_id,
+                )
+            )
+
             conversation_dict = []
+            thread_id = thread_id_used
 
-        return WorkflowResponse(
-            conversation=conversation_dict, status="completed", thread_id=thread_id
-        )
-    except ServiceResponseException as e:
-        logger.error(f"Erro do serviço Azure OpenAI: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Erro ao comunicar com o serviço de IA: {str(e)}",
-        ) from e
-    except Exception as e:  # pylint: disable=broad-exception-caught
-        logger.error(f"Erro inesperado ao executar workflow: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erro interno ao executar workflow: {str(e)}",
-        ) from e
+            # Processa eventos do workflow em streaming
+            async for event in workflow.run_stream(messages):
+                # AgentResponseUpdate: chunks incrementais de texto
+                if isinstance(event, AgentResponseUpdate):
+                    text_chunk = event.data
+                    if text_chunk:
+                        chunk_data = {
+                            "type": "chunk",
+                            "text": text_chunk,
+                        }
+                        yield (
+                            f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+                        )
 
+                # WorkflowOutputEvent: evento final com conversa completa
+                elif isinstance(event, WorkflowOutputEvent):
+                    conversation = event.data
 
+                    # Converte todas as mensagens para dicionário
+                    for msg in conversation:
+                        conversation_dict.append({
+                            "role": str(getattr(msg, "role", "unknown")),
+                            "author_name": getattr(msg, "author_name", None),
+                            "text": getattr(msg, "text", str(msg)),
+                        })
+
+                    # Atualiza thread no service
+                    workflow_service.update_thread(thread_id_used, conversation)
+
+                    # Envia evento final
+                    complete_data = {
+                        "type": "complete",
+                        "conversation": conversation_dict,
+                        "thread_id": thread_id,
+                    }
+                    yield (
+                        f"data: {json.dumps(complete_data, ensure_ascii=False)}\n\n"
+                    )
+                    return
+
+        except ServiceResponseException as e:
+            logger.error(f"Erro do serviço Azure OpenAI: {str(e)}")
+            error_data = {
+                "type": "error",
+                "message": f"Erro ao comunicar com o serviço de IA: {str(e)}",
+                "error_code": 503,
+            }
+            yield f"data: {json.dumps(error_data)}\n\n"
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            logger.error(f"Erro inesperado ao executar workflow: {str(e)}")
+            error_data = {
+                "type": "error",
+                "message": f"Erro interno ao executar workflow: {str(e)}",
+                "error_code": 500,
+            }
+            yield f"data: {json.dumps(error_data)}\n\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

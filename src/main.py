@@ -65,5 +65,3 @@ app.add_middleware(
 
 # Registra as rotas
 app.include_router(workflow.router)
-
-

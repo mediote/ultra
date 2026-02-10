@@ -92,12 +92,26 @@ class WorkflowService:
             thread_id_used = thread_id or str(uuid.uuid4())
             thread_history = []
             self._threads[thread_id_used] = []
-        
+
         # Prepara mensagens
         user_msg = ChatMessage(role=Role.USER, text=user_query)
         messages = thread_history + [user_msg] if thread_history else [user_msg]
-        
+
         return messages, thread_id_used
+
+    def get_workflow_and_messages(
+        self, user_query: str, thread_id: Optional[str] = None
+    ) -> tuple:
+        """
+        Retorna workflow e mensagens preparadas para uso em streaming.
+        """
+        workflow = self._get_or_create_workflow()
+        messages, thread_id_used = self._prepare_messages(user_query, thread_id)
+        return workflow, messages, thread_id_used
+
+    def update_thread(self, thread_id: str, conversation: List[ChatMessage]) -> None:
+        """Atualiza o histórico de uma thread"""
+        self._threads[thread_id] = conversation
 
     async def run_workflow(
         self,
@@ -116,9 +130,8 @@ class WorkflowService:
                 final_conversation = cast(List[ChatMessage], event.data)
                 self._threads[thread_id_used] = final_conversation
                 return final_conversation, thread_id_used
-        
-        return [], thread_id_used
 
+        return [], thread_id_used
 
 
 # Instância singleton do serviço
