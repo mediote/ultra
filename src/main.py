@@ -2,10 +2,17 @@
 Aplicação FastAPI principal
 """
 
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.routes import workflow
+
+# Configura logging
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
 
 # Cria a aplicação FastAPI
 app = FastAPI(
@@ -15,7 +22,7 @@ app = FastAPI(
 
     ## Funcionalidades
 
-    * **Workflow de Orquestração**: Sistema de supervisor que roteia perguntas para agentes especializados
+    * **Workflow de Orquestração**: Sistema de Agent_Orquestrador que roteia perguntas para agentes especializados
     * **Agentes Especializados**: SSMA, ESG, Jurídico, SNOW e GMO
     * **RAG (Retrieval-Augmented Generation)**: Agentes SSMA, ESG, Jurídico e GMO consultam base de conhecimento corporativa
     * **Conversas Multi-turn**: Suporte a conversas contínuas através de threads
@@ -26,7 +33,7 @@ app = FastAPI(
 
     ## Agentes Disponíveis
 
-    * **Supervisor**: Orquestrador que direciona perguntas
+    * **Agent_Orquestrador**: Orquestrador que direciona perguntas
     * **SSMA**: Segurança, Saúde e Meio Ambiente (com RAG)
     * **ESG**: Environmental, Social and Governance (com RAG)
     * **Jurídico**: Questões legais e contratuais (com RAG)

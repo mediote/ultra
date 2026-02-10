@@ -70,7 +70,7 @@ def create_search_tool(index_name: str, tool_name: str = None, description: str 
 
     Args:
         index_name: Nome do índice do Azure Search
-        tool_name: Nome da tool (opcional, padrão: "search_vector_index")
+        tool_name: Nome da tool (opcional, padrão gerado automaticamente)
         description: Descrição da tool (opcional)
 
     Returns:
@@ -104,30 +104,3 @@ def create_search_tool(index_name: str, tool_name: str = None, description: str 
         return _search_index(query=query, index_name=index_name, top_k=top_k)
 
     return search_tool
-
-
-@tool(
-    name="search_vector_index",
-    description=(
-        "Search documents in Azure AI Search index using lexical search. "
-        "Use this tool to find relevant information from the knowledge base."
-    ),
-)
-def search_vector_index(
-    query: str,
-    index_name: str,
-    top_k: int = None,
-) -> List[Dict[str, Any]]:
-    """
-    Busca documentos em um índice do Azure AI Search usando busca lexical.
-
-    Args:
-        query: Texto da consulta para busca
-        index_name: Nome do índice do Azure Search a ser consultado
-        top_k: Número máximo de resultados a retornar
-               (padrão: valor de AZURE_SEARCH_TOP_K)
-
-    Returns:
-        Lista de dicionários com os resultados da busca
-    """
-    return _search_index(query=query, index_name=index_name, top_k=top_k)
