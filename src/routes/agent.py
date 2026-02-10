@@ -16,11 +16,11 @@ router = APIRouter(prefix="/agent", tags=["agent"])
     summary="Listar agentes",
     description="""
     Retorna uma lista de todos os agentes disponíveis no sistema.
-    
+
     Cada agente possui:
     - Nome único (identificador)
     - Descrição de suas capacidades e função
-    
+
     **Agentes disponíveis**:
     - Supervisor: Orquestrador que roteia perguntas
     - Agente_SSMA: Segurança, Saúde e Meio Ambiente (com RAG)
@@ -37,9 +37,7 @@ router = APIRouter(prefix="/agent", tags=["agent"])
         500: {
             "description": "Erro interno do servidor",
             "content": {
-                "application/json": {
-                    "example": {"detail": "Erro ao listar agentes"}
-                }
+                "application/json": {"example": {"detail": "Erro ao listar agentes"}}
             },
         },
     },
@@ -47,7 +45,7 @@ router = APIRouter(prefix="/agent", tags=["agent"])
 async def list_agents():
     """
     Lista todos os agentes disponíveis no sistema.
-    
+
     Returns:
         Lista de AgentInfo com nome e descrição de cada agente
     """
@@ -61,7 +59,7 @@ async def list_agents():
             for info in agents_info.values()
         ]
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.get(
@@ -70,7 +68,7 @@ async def list_agents():
     summary="Obter informações de um agente",
     description="""
     Retorna informações detalhadas sobre um agente específico.
-    
+
     **Nomes de agentes válidos**:
     - `Supervisor`
     - `Agente_SSMA`
@@ -78,7 +76,7 @@ async def list_agents():
     - `Agente_Juridico`
     - `Agente_SNOW`
     - `Agente_GMO`
-    
+
     Use o endpoint `/agent` (sem parâmetro) para listar todos os agentes disponíveis.
     """,
     response_description="Informações do agente solicitado",
@@ -113,13 +111,13 @@ async def get_agent(
 ):
     """
     Retorna informações sobre um agente específico.
-    
+
     Args:
         agent_name: Nome do agente (ex: 'Agente_SSMA', 'Supervisor')
-        
+
     Returns:
         AgentInfo com nome e descrição do agente
-        
+
     Raises:
         HTTPException 404: Se o agente não for encontrado
     """
@@ -138,4 +136,4 @@ async def get_agent(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e

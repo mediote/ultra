@@ -12,25 +12,25 @@ app = FastAPI(
     title="Hub de Demandas - Agent",
     description="""
     API de orquestração de agentes especializados para a Ultragaz.
-    
+
     ## Funcionalidades
-    
+
     * **Workflow de Orquestração**: Sistema de supervisor que roteia perguntas para agentes especializados
     * **Agentes Especializados**: SSMA, ESG, Jurídico, SNOW e GMO
-    * **RAG (Retrieval-Augmented Generation)**: Agentes SSMA, ESG e GMO consultam base de conhecimento corporativa
+    * **RAG (Retrieval-Augmented Generation)**: Agentes SSMA, ESG, Jurídico e GMO consultam base de conhecimento corporativa
     * **Conversas Multi-turn**: Suporte a conversas contínuas através de threads
     * **Streaming**: Respostas em tempo real via Server-Sent Events
-    
+
     ## Autenticação
-    
+
     Atualmente a API não requer autenticação. Em produção, configure autenticação adequada.
-    
+
     ## Agentes Disponíveis
-    
+
     * **Supervisor**: Orquestrador que direciona perguntas
     * **SSMA**: Segurança, Saúde e Meio Ambiente (com RAG)
     * **ESG**: Environmental, Social and Governance (com RAG)
-    * **Jurídico**: Questões legais e contratuais
+    * **Jurídico**: Questões legais e contratuais (com RAG)
     * **SNOW**: ServiceNow e processos de TI
     * **GMO**: Gestão de Mudanças Organizacionais (com RAG)
     """,
@@ -45,11 +45,18 @@ app = FastAPI(
     tags_metadata=[
         {
             "name": "workflow",
-            "description": "Endpoints para execução de workflows de orquestração de agentes. Permite enviar mensagens e receber respostas dos agentes especializados.",
+            "description": (
+                "Endpoints para execução de workflows de orquestração de "
+                "agentes. Permite enviar mensagens e receber respostas dos "
+                "agentes especializados."
+            ),
         },
         {
             "name": "agent",
-            "description": "Endpoints para consultar informações sobre os agentes disponíveis no sistema.",
+            "description": (
+                "Endpoints para consultar informações sobre os agentes "
+                "disponíveis no sistema."
+            ),
         },
         {
             "name": "health",
@@ -76,14 +83,18 @@ app.include_router(agent.router)
 @app.get(
     "/",
     summary="Informações da API",
-    description="Retorna informações básicas sobre a API e endpoints disponíveis.",
+    description=(
+        "Retorna informações básicas sobre a API e endpoints disponíveis."
+    ),
     tags=["root"],
-    response_description="Informações da API incluindo nome, versão e endpoints disponíveis",
+    response_description=(
+        "Informações da API incluindo nome, versão e endpoints disponíveis"
+    ),
 )
 async def root():
     """
     Endpoint raiz que retorna informações sobre a API.
-    
+
     Retorna:
     - Nome da aplicação
     - Versão

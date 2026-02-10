@@ -3,9 +3,8 @@ Rotas de orquestração de workflows
 """
 
 import json
-from typing import List
 
-from agent_framework import AgentRunUpdateEvent, ChatMessage, WorkflowOutputEvent
+from agent_framework import AgentRunUpdateEvent, WorkflowOutputEvent
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
@@ -21,17 +20,20 @@ router = APIRouter(prefix="/workflow", tags=["workflow"])
     summary="Executar workflow",
     description="""
     Executa o workflow de orquestração de agentes com uma mensagem do usuário.
-    
+
     O supervisor analisa a mensagem e roteia para o agente especializado apropriado.
-    Os agentes SSMA, ESG e GMO consultam a base de conhecimento corporativa (RAG) antes de responder.
-    
+    Os agentes SSMA, ESG, Jurídico e GMO consultam a base de conhecimento corporativa (RAG) antes de responder.
+
     **Conversas Multi-turn**: Use o `thread_id` retornado para continuar conversas e manter contexto.
-    
+
     **Primeira mensagem**: Não forneça `thread_id` para criar uma nova conversa.
-    
+
     **Mensagens subsequentes**: Use o `thread_id` da resposta anterior para manter o histórico.
     """,
-    response_description="Resposta contendo a conversa completa, status e thread_id para continuidade",
+    response_description=(
+        "Resposta contendo a conversa completa, status e thread_id "
+        "para continuidade"
+    ),
     responses={
         200: {
             "description": "Workflow executado com sucesso",
@@ -59,9 +61,7 @@ router = APIRouter(prefix="/workflow", tags=["workflow"])
         500: {
             "description": "Erro interno do servidor",
             "content": {
-                "application/json": {
-                    "example": {"detail": "Erro ao executar workflow"}
-                }
+                "application/json": {"example": {"detail": "Erro ao executar workflow"}}
             },
         },
     },
@@ -69,17 +69,18 @@ router = APIRouter(prefix="/workflow", tags=["workflow"])
 async def run_workflow(request: WorkflowRequest):
     """
     Executa o workflow com a mensagem do usuário.
-    
+
     Args:
-        request: Requisição contendo a mensagem do usuário e opcionalmente thread_id e author_name
-        
+        request: Requisição contendo a mensagem do usuário e opcionalmente
+                 thread_id e author_name
+
     Returns:
         WorkflowResponse com a conversa completa, status e thread_id
     """
     conversation, thread_id = await workflow_service.run_workflow(
-        request.message, 
+        request.message,
         author_name=request.author_name,
-        thread_id=request.thread_id
+        thread_id=request.thread_id,
     )
 
     conversation_dict = [
@@ -92,9 +93,7 @@ async def run_workflow(request: WorkflowRequest):
     ]
 
     return WorkflowResponse(
-        conversation=conversation_dict, 
-        status="completed",
-        thread_id=thread_id
+        conversation=conversation_dict, status="completed", thread_id=thread_id
     )
 
 
@@ -103,34 +102,40 @@ async def run_workflow(request: WorkflowRequest):
     summary="Executar workflow com streaming",
     description="""
     Executa o workflow com streaming de eventos em tempo real via Server-Sent Events (SSE).
-    
-    **Uso**: Ideal para interfaces que precisam mostrar atualizações em tempo real enquanto os agentes processam a resposta.
-    
+
+    **Uso**: Ideal para interfaces que precisam mostrar atualizações em tempo
+             real enquanto os agentes processam a resposta.
+
     **Formato de eventos**:
     - `agent_update`: Atualizações durante a execução do agente
     - `workflow_complete`: Evento final com a conversa completa
     - `error`: Erro durante a execução
-    
+
     **Exemplo de eventos**:
     ```
-    data: {"type": "agent_update", "executor_id": "Agente_SSMA", "text": "Buscando informações..."}
-    
+    data: {"type": "agent_update", "executor_id": "Agente_SSMA",
+           "text": "Buscando informações..."}
+
     data: {"type": "workflow_complete", "conversation": [...]}
     ```
-    
+
     **Conversas Multi-turn**: Use `thread_id` para manter contexto, assim como no endpoint `/run`.
     """,
-    response_description="Stream de eventos Server-Sent Events (SSE) com atualizações em tempo real",
+    response_description=(
+        "Stream de eventos Server-Sent Events (SSE) com atualizações "
+        "em tempo real"
+    ),
     responses={
         200: {
             "description": "Stream de eventos iniciado com sucesso",
             "content": {
                 "text/event-stream": {
-                    "example": """data: {"type": "agent_update", "executor_id": "Agente_SSMA", "text": "Buscando informações..."}
-
-data: {"type": "workflow_complete", "conversation": [...]}
-
-"""
+                    "example": (
+                        'data: {"type": "agent_update", "executor_id": '
+                        '"Agente_SSMA", "text": "Buscando informações..."}\n\n'
+                        'data: {"type": "workflow_complete", '
+                        '"conversation": [...]}\n\n'
+                    ),
                 }
             },
         },
@@ -138,7 +143,10 @@ data: {"type": "workflow_complete", "conversation": [...]}
             "description": "Erro interno do servidor",
             "content": {
                 "text/event-stream": {
-                    "example": 'data: {"type": "error", "message": "Erro ao executar workflow"}\n\n'
+                    "example": (
+                        'data: {"type": "error", "message": '
+                        '"Erro ao executar workflow"}\n\n'
+                    ),
                 }
             },
         },
@@ -149,7 +157,8 @@ async def run_workflow_stream(request: WorkflowRequest):
     Executa o workflow com streaming de eventos em tempo real.
 
     Args:
-        request: Requisição contendo a mensagem do usuário e opcionalmente thread_id e author_name
+        request: Requisição contendo a mensagem do usuário e opcionalmente
+                 thread_id e author_name
 
     Returns:
         StreamingResponse com eventos SSE contendo atualizações em tempo real
@@ -158,14 +167,16 @@ async def run_workflow_stream(request: WorkflowRequest):
     async def generate():
         try:
             async for event in workflow_service.run_workflow_stream(
-                request.message, 
+                request.message,
                 author_name=request.author_name,
-                thread_id=request.thread_id
+                thread_id=request.thread_id,
             ):
                 if isinstance(event, AgentRunUpdateEvent):
                     # Formata evento de atualização do agente
                     eid = getattr(
-                        event, "executor_id", getattr(event, "agent_id", "Unknown")
+                        event,
+                        "executor_id",
+                        getattr(event, "agent_id", "Unknown"),
                     )
                     response = getattr(event, "response", None)
                     text = ""
@@ -199,7 +210,7 @@ async def run_workflow_stream(request: WorkflowRequest):
                         "conversation": conversation_dict,
                     }
                     yield f"data: {json.dumps(event_data)}\n\n"
-        except Exception as e:
+        except Exception as e:  # pylint: disable=broad-exception-caught
             error_data = {
                 "type": "error",
                 "message": str(e),
@@ -222,13 +233,15 @@ async def run_workflow_stream(request: WorkflowRequest):
     summary="Informações do workflow",
     description="""
     Retorna informações detalhadas sobre o workflow de orquestração.
-    
+
     Inclui:
     - Nome e descrição do workflow
     - Lista de todos os agentes participantes
     - Capacidades e funções de cada agente
     """,
-    response_description="Informações completas sobre o workflow e agentes",
+    response_description=(
+        "Informações completas sobre o workflow e agentes"
+    ),
     responses={
         200: {
             "description": "Informações do workflow retornadas com sucesso",
@@ -246,7 +259,7 @@ async def run_workflow_stream(request: WorkflowRequest):
 async def get_workflow_info():
     """
     Retorna informações sobre o workflow de orquestração.
-    
+
     Returns:
         WorkflowInfo com nome, descrição e lista de agentes participantes
     """
@@ -254,4 +267,4 @@ async def get_workflow_info():
         info = workflow_service.get_workflow_info()
         return WorkflowInfo(**info)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e

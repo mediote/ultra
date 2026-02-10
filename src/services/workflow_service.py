@@ -6,12 +6,12 @@ import uuid
 from typing import AsyncIterator, Dict, List, Optional, cast
 
 from agent_framework import (
-    AgentRunUpdateEvent,
     ChatMessage,
     GroupChatBuilder,
     Role,
     WorkflowOutputEvent,
 )
+# pylint: disable=no-name-in-module
 from agent_framework.azure import AzureOpenAIResponsesClient
 
 from src.services.agent_service import (
@@ -33,7 +33,8 @@ class WorkflowService:
         self._supervisor = None
         self._agents = {}
         self._workflow = None
-        self._threads: Dict[str, Dict[str, List[ChatMessage]]] = {}  # Armazena threads em memória: {thread_id: {"messages": [...]}}
+        # Armazena threads em memória: {thread_id: {"messages": [...]}}
+        self._threads: Dict[str, Dict[str, List[ChatMessage]]] = {}
 
     def _get_responses_client(self) -> AzureOpenAIResponsesClient:
         """Obtém ou cria o cliente Azure OpenAI Responses"""
@@ -66,7 +67,10 @@ class WorkflowService:
             supervisor, agents = self._get_agents()
 
             def termination_condition(messages):
-                """Termina quando o supervisor diz TERMINATE e não há nova mensagem do usuário"""
+                """
+                Termina quando o supervisor diz TERMINATE
+                e não há nova mensagem do usuário
+                """
                 if len(messages) < 2:
                     return False
 
@@ -78,16 +82,20 @@ class WorkflowService:
                 ):
                     text = getattr(last_message, "text", "")
                     if "NEXT_SPEAKER: TERMINATE" in text:
-                        # Verifica se há uma mensagem do usuário ANTES da última mensagem do supervisor
-                        # Se houver, não deve terminar (o usuário fez uma nova pergunta)
+                        # Verifica se há mensagem do usuário ANTES da última
+                        # mensagem do supervisor. Se houver, não deve terminar
+                        # (o usuário fez uma nova pergunta)
                         if len(messages) >= 2:
                             # Pega a mensagem antes da última (que é do supervisor)
                             message_before_supervisor = messages[-2]
-                            if getattr(message_before_supervisor, "role", None) == Role.USER:
-                                # Há uma mensagem do usuário antes do supervisor terminar
-                                # Isso significa que o usuário fez uma nova pergunta
+                            role = getattr(
+                                message_before_supervisor, "role", None
+                            )
+                            if role == Role.USER:
+                                # Há mensagem do usuário antes do supervisor
+                                # terminar. Isso significa nova pergunta.
                                 return False
-                        
+
                         # Não há mensagem do usuário antes do supervisor terminar
                         # Pode terminar
                         return True
@@ -100,9 +108,12 @@ class WorkflowService:
                 ]
 
                 if len(assistants) >= 3:
-                    non_supervisor = [a for a in assistants if a and a != "Supervisor"]
+                    non_supervisor = [
+                        a for a in assistants if a and a != "Supervisor"
+                    ]
                     if len(non_supervisor) >= 3:
-                        # Verifica se o mesmo agente não-supervisor aparece 3 vezes seguidas
+                        # Verifica se o mesmo agente não-supervisor aparece
+                        # 3 vezes seguidas
                         for i in range(len(non_supervisor) - 2):
                             if (
                                 non_supervisor[i]
@@ -120,17 +131,19 @@ class WorkflowService:
                 .with_termination_condition(termination_condition)
                 .build()
             )
-        
+
         return self._workflow
 
-    def _get_or_create_thread(self, thread_id: Optional[str] = None) -> Dict[str, List[ChatMessage]]:
+    def _get_or_create_thread(
+        self, thread_id: Optional[str] = None
+    ) -> Dict[str, List[ChatMessage]]:
         """
         Obtém uma thread existente ou cria uma nova.
         Retorna um dicionário com o histórico de mensagens.
         """
         if thread_id and thread_id in self._threads:
             return self._threads[thread_id]
-        
+
         # Cria nova thread (histórico vazio)
         new_thread_id = thread_id or str(uuid.uuid4())
         new_thread = {"messages": []}
@@ -140,12 +153,12 @@ class WorkflowService:
     def _requires_history(self, user_query: str) -> bool:
         """
         Detecta se a pergunta do usuário requer acesso ao histórico da conversa.
-        
+
         Returns:
             True se a pergunta requer histórico, False caso contrário
         """
         query_lower = user_query.lower().strip()
-        
+
         # Padrões que indicam necessidade de histórico (mais específicos)
         history_patterns = [
             # Referências temporais
@@ -153,29 +166,30 @@ class WorkflowService:
             # Referências a perguntas anteriores
             "perguntei", "perguntou", "pergunta que", "pergunta anterior",
             # Referências a conversas anteriores
-            "disse", "falei", "falamos", "conversamos", "mencionou", "mencionei",
-            "conversa anterior", "conversa passada", "histórico",
+            "disse", "falei", "falamos", "conversamos", "mencionou",
+            "mencionei", "conversa anterior", "conversa passada", "histórico",
             # Referências a tópicos anteriores
-            "sobre isso", "sobre aquilo", "sobre o que", "referente", "relacionado",
-            "o que foi", "qual foi", "quando perguntei", "onde perguntei",
+            "sobre isso", "sobre aquilo", "sobre o que", "referente",
+            "relacionado", "o que foi", "qual foi", "quando perguntei",
+            "onde perguntei",
             # Memória/lembrança
             "lembra", "lembrar", "recordar", "você lembra",
             # Pronomes demonstrativos em contexto de referência
             "isso que", "aquilo que", "o que eu", "qual eu",
         ]
-        
+
         # Verifica se algum padrão está presente na query
         return any(pattern in query_lower for pattern in history_patterns)
 
     async def run_workflow(
-        self, 
-        user_query: str, 
+        self,
+        user_query: str,
         author_name: Optional[str] = None,
-        thread_id: Optional[str] = None
+        thread_id: Optional[str] = None,
     ) -> tuple[List[ChatMessage], str]:
         """
         Executa o workflow e retorna a conversa final e thread_id
-        
+
         Returns:
             Tuple com (conversation, thread_id)
         """
@@ -199,10 +213,17 @@ class WorkflowService:
         else:
             user_msg = ChatMessage(role=Role.USER, text=user_query)
 
-        # Passa histórico apenas se a pergunta do usuário exigir acesso ao histórico
-        # Isso evita passar histórico desnecessariamente e reduz risco de duplicatas
-        if thread_id and thread_data["messages"] and self._requires_history(user_query):
-            # Filtra apenas mensagens do usuário do histórico e cria novas instâncias
+        # Passa histórico apenas se a pergunta do usuário exigir acesso
+        # Isso evita passar histórico desnecessariamente e reduz risco
+        # de duplicatas
+        requires_history = (
+            thread_id
+            and thread_data["messages"]
+            and self._requires_history(user_query)
+        )
+        if requires_history:
+            # Filtra apenas mensagens do usuário do histórico e cria novas
+            # instâncias
             user_messages_from_history = []
             for msg in thread_data["messages"]:
                 if getattr(msg, "role", None) == Role.USER:
@@ -228,15 +249,20 @@ class WorkflowService:
                 break
 
         # Obtém o thread_id da thread atual
-        thread_id_used = thread_id or [k for k, v in self._threads.items() if v == thread_data][0]
-        
+        if thread_id:
+            thread_id_used = thread_id
+        else:
+            thread_id_used = [
+                k for k, v in self._threads.items() if v == thread_data
+            ][0]
+
         return final_conversation, thread_id_used
 
     async def run_workflow_stream(
-        self, 
-        user_query: str, 
+        self,
+        user_query: str,
         author_name: Optional[str] = None,
-        thread_id: Optional[str] = None
+        thread_id: Optional[str] = None,
     ) -> AsyncIterator:
         """
         Executa o workflow com streaming de eventos
@@ -299,24 +325,48 @@ class WorkflowService:
 
         # Descrições padrão para cada agente
         default_descriptions = {
-            "Supervisor": "Orquestrador que direciona perguntas para os agentes especializados apropriados",
-            "Agente_SSMA": "Agente especializado em Segurança, Saúde e Meio Ambiente. Consulta base de conhecimento corporativa via RAG.",
-            "Agente_ESG": "Agente especializado em Environmental, Social and Governance. Consulta base de conhecimento corporativa via RAG.",
-            "Agente_Juridico": "Agente especializado em questões legais, contratuais e de conformidade",
-            "Agente_SNOW": "Agente especializado em ServiceNow e processos de TI",
+            "Supervisor": (
+                "Orquestrador que direciona perguntas para os agentes "
+                "especializados apropriados"
+            ),
+            "Agente_SSMA": (
+                "Agente especializado em Segurança, Saúde e Meio Ambiente. "
+                "Consulta base de conhecimento corporativa via RAG."
+            ),
+            "Agente_ESG": (
+                "Agente especializado em Environmental, Social and Governance. "
+                "Consulta base de conhecimento corporativa via RAG."
+            ),
+            "Agente_Juridico": (
+                "Agente especializado em questões legais, contratuais e "
+                "de conformidade"
+            ),
+            "Agente_SNOW": (
+                "Agente especializado em ServiceNow e processos de TI"
+            ),
         }
 
+        supervisor_desc = getattr(supervisor, "description", None)
         agents_info = {
             "Supervisor": {
                 "name": supervisor.name,
-                "description": getattr(supervisor, "description", None) or default_descriptions.get("Supervisor", "Agente supervisor"),
-            }
+                "description": (
+                    supervisor_desc
+                    or default_descriptions.get(
+                        "Supervisor", "Agente supervisor"
+                    )
+                ),
+            },
         }
 
         for name, agent in agents.items():
+            agent_desc = getattr(agent, "description", None)
             agents_info[name] = {
                 "name": agent.name,
-                "description": getattr(agent, "description", None) or default_descriptions.get(name, f"Agente {name}"),
+                "description": (
+                    agent_desc
+                    or default_descriptions.get(name, f"Agente {name}")
+                ),
             }
 
         return agents_info
@@ -327,7 +377,10 @@ class WorkflowService:
 
         return {
             "name": "ultragaz_workflow",
-            "description": "Workflow de orquestração Ultragaz com Supervisor e agentes especializados",
+            "description": (
+                "Workflow de orquestração Ultragaz com Supervisor e "
+                "agentes especializados"
+            ),
             "agents": ["Supervisor"] + list(agents.keys()),
         }
 

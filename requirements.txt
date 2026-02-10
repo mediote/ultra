@@ -12,3 +12,5 @@ uvicorn[standard]
 opentelemetry-exporter-otlp-proto-grpc
 requests
 pylint
+black
+isort
