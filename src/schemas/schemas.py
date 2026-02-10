@@ -43,3 +43,42 @@ class WorkflowRequest(BaseModel):
             }
         }
     }
+
+
+class WorkflowResponse(BaseModel):
+    """Schema para resposta de execução de workflow"""
+
+    role: str = Field(
+        ...,
+        description="Role da mensagem (assistant, user, etc.)",
+        example="assistant",
+    )
+    author_name: Optional[str] = Field(
+        None,
+        description="Nome do autor/agente que gerou a resposta",
+        example="Agente_GMO",
+    )
+    text: str = Field(
+        ...,
+        description="Texto da resposta do agente especializado",
+        example="Um agente de GMO é responsável por planejar...",
+    )
+    thread_id: str = Field(
+        ...,
+        description="ID da thread para continuar a conversa",
+        example="thread-12345",
+    )
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "role": "assistant",
+                "author_name": "Agente_GMO",
+                "text": (
+                    "Um agente de GMO é responsável por planejar e coordenar "
+                    "projetos de gestão de mudanças organizacionais..."
+                ),
+                "thread_id": "thread-12345",
+            }
+        }
+    }

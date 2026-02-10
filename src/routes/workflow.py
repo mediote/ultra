@@ -5,12 +5,10 @@ Rotas de orquestração de workflows
 import json
 import logging
 
-from agent_framework import AgentResponseUpdate, WorkflowOutputEvent
 from agent_framework.exceptions import ServiceResponseException
-from fastapi import APIRouter
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, HTTPException, status
 
-from src.schemas.schemas import WorkflowRequest
+from src.schemas.schemas import WorkflowRequest, WorkflowResponse
 from src.services.workflow_service import workflow_service
 
 logger = logging.getLogger(__name__)
@@ -18,10 +16,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/workflow", tags=["workflow"])
 
 
-def _get_agent_response_text(conversation):
+def _get_agent_response(conversation):
     """
-    Extrai apenas o texto da resposta final do agente especializado.
+    Extrai a resposta completa do agente especializado.
     Ignora mensagens do supervisor, tool e user.
+
+    Returns:
+        Dict com role, author_name e text, ou None se não encontrar
     """
     # Percorre a conversa de trás para frente procurando a última resposta útil
     for msg in reversed(conversation):
@@ -41,17 +42,22 @@ def _get_agent_response_text(conversation):
         if not text or text.strip().startswith("{"):
             continue
 
-        # Retorna o texto da primeira mensagem útil do agente especializado
-        return text
+        # Retorna o objeto completo da primeira mensagem útil do agente especializado
+        return {
+            "role": role,
+            "author_name": author_name,
+            "text": text,
+        }
 
-    return ""
+    return None
 
 
 @router.post(
     "/run",
-    summary="Executar workflow",
+    summary="Executar workflow (sem streaming)",
     description="""
     Executa o workflow de orquestração de agentes com uma mensagem do usuário.
+    Retorna a resposta completa após o processamento.
 
     O supervisor analisa a mensagem e roteia para o agente especializado apropriado.
     Os agentes SSMA, ESG, Jurídico e GMO consultam a base de conhecimento corporativa (RAG) antes de responder.
@@ -61,84 +67,51 @@ def _get_agent_response_text(conversation):
     **Primeira mensagem**: Não forneça `thread_id` para criar uma nova conversa.
 
     **Mensagens subsequentes**: Use o `thread_id` da resposta anterior para manter o histórico.
-
-    **Streaming**: A resposta é enviada em streaming via Server-Sent Events (SSE).
     """,
-    response_description="Stream de eventos SSE com atualizações em tempo real",
-    responses={
-        200: {
-            "description": "Stream de eventos iniciado",
-            "content": {"text/event-stream": {}},
-        },
-        500: {
-            "description": "Erro interno do servidor",
-            "content": {"text/event-stream": {}},
-        },
-    },
+    response_model=WorkflowResponse,
+    response_description="Resposta completa do workflow",
 )
 async def run_workflow(request: WorkflowRequest):
     """
-    Executa o workflow com streaming de eventos em tempo real.
+    Executa o workflow e retorna a resposta completa.
 
     Args:
         request: Requisição contendo a mensagem do usuário e opcionalmente thread_id
 
     Returns:
-        StreamingResponse com eventos SSE contendo atualizações em tempo real
+        WorkflowResponse com role, author_name, text e thread_id
     """
+    try:
+        conversation, thread_id = await workflow_service.run_workflow(
+            request.message,
+            thread_id=request.thread_id,
+        )
 
-    async def generate():
-        """Gerador assíncrono que produz eventos SSE"""
-        try:
-            # Obtém workflow e mensagens preparadas
-            workflow, messages, thread_id_used = (
-                workflow_service.get_workflow_and_messages(
-                    request.message,
-                    thread_id=request.thread_id,
-                )
+        # Extrai a resposta completa do agente especializado
+        agent_response = _get_agent_response(conversation)
+
+        if not agent_response:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Não foi possível obter resposta do agente",
             )
 
-            conversation_dict = []
-            thread_id = thread_id_used
+        return WorkflowResponse(
+            role=agent_response["role"],
+            author_name=agent_response["author_name"],
+            text=agent_response["text"],
+            thread_id=thread_id,
+        )
 
-            # Processa eventos do workflow em streaming
-            async for event in workflow.run_stream(messages):
-                # AgentResponseUpdate: chunks incrementais de texto
-                if isinstance(event, AgentResponseUpdate):
-                    text_chunk = event.data
-                    if text_chunk:
-                        # Envia apenas o texto puro, sem prefixo data:
-                        yield text_chunk
-
-                # WorkflowOutputEvent: evento final com conversa completa
-                elif isinstance(event, WorkflowOutputEvent):
-                    conversation = event.data
-
-                    # Atualiza thread no service
-                    workflow_service.update_thread(thread_id_used, conversation)
-
-                    # Extrai apenas o texto da resposta do agente especializado
-                    agent_text = _get_agent_response_text(conversation)
-
-                    # Envia apenas o texto puro da resposta do agente, sem prefixo data:
-                    yield agent_text
-                    return
-
-        except ServiceResponseException as e:
-            logger.error(f"Erro do serviço Azure OpenAI: {str(e)}")
-            error_message = f"Erro ao comunicar com o serviço de IA: {str(e)}"
-            yield error_message
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            logger.error(f"Erro inesperado ao executar workflow: {str(e)}")
-            error_message = f"Erro interno ao executar workflow: {str(e)}"
-            yield error_message
-
-    return StreamingResponse(
-        generate(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
+    except ServiceResponseException as e:
+        logger.error(f"Erro do serviço Azure OpenAI: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Erro ao comunicar com o serviço de IA: {str(e)}",
+        ) from e
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        logger.error(f"Erro inesperado ao executar workflow: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erro interno ao executar workflow: {str(e)}",
+        ) from e
