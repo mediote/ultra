@@ -3,6 +3,15 @@ Script para iniciar o DevUI com registro programático dos agentes
 Compatível com a nova estrutura do projeto
 """
 
+import sys
+from pathlib import Path
+
+# Adiciona o diretório raiz do projeto ao sys.path
+# para permitir imports relativos independente de onde o script é executado
+project_root = Path(__file__).resolve().parent.parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
 from agent_framework.devui import serve
 
 from src.services.agent_service import (

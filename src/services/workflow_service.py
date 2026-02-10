@@ -2,8 +2,6 @@
 Serviço de orquestração de workflows
 """
 
-import asyncio
-import logging
 from typing import AsyncIterator, List, Optional, cast
 
 from agent_framework import (
@@ -14,7 +12,6 @@ from agent_framework import (
 )
 # pylint: disable=no-name-in-module
 from agent_framework.azure import AzureOpenAIResponsesClient
-from agent_framework.exceptions import ServiceResponseException
 
 from src.services.agent_service import (
     create_responses_client,
@@ -25,9 +22,6 @@ from src.services.agent_service import (
     create_ssma_agent,
     create_supervisor_agent,
 )
-from src.utils.retry import is_rate_limit_error
-
-logger = logging.getLogger(__name__)
 
 
 class WorkflowService:
@@ -103,40 +97,11 @@ class WorkflowService:
         query_messages = [user_msg]
 
         # Processa todos os eventos até receber WorkflowOutputEvent
-        # Com retry automático para erros de rate limit (429)
-        max_attempts = 5
-        attempt = 0
-        wait_time = 2
-
-        while attempt < max_attempts:
-            try:
-                async for event in workflow.run_stream(query_messages):
-                    if isinstance(event, WorkflowOutputEvent):
-                        # Evento final com todas as mensagens da conversa
-                        final_conversation = cast(List[ChatMessage], event.data)
-                        break
-                # Se chegou aqui, o workflow terminou com sucesso
+        async for event in workflow.run_stream(query_messages):
+            if isinstance(event, WorkflowOutputEvent):
+                # Evento final com todas as mensagens da conversa
+                final_conversation = cast(List[ChatMessage], event.data)
                 break
-            except ServiceResponseException as e:
-                if not is_rate_limit_error(e):
-                    # Não é erro de rate limit, re-raise imediatamente
-                    raise
-
-                attempt += 1
-                if attempt >= max_attempts:
-                    logger.error(
-                        f"Rate limit persistente após {max_attempts} tentativas. "
-                        f"Erro: {str(e)}"
-                    )
-                    raise
-
-                logger.warning(
-                    f"Rate limit detectado (tentativa {attempt}/{max_attempts}). "
-                    f"Aguardando {wait_time}s antes de retry..."
-                )
-                await asyncio.sleep(wait_time)
-                # Backoff exponencial: 2, 4, 8, 16, 32 (máximo 60)
-                wait_time = min(wait_time * 2, 60)
 
         # Retorna thread_id vazio (não há mais gerenciamento de threads)
         thread_id_used = thread_id or ""
@@ -166,38 +131,9 @@ class WorkflowService:
         user_msg = ChatMessage(role=Role.USER, text=user_query)
         query_messages = [user_msg]
 
-        # Com retry automático para erros de rate limit (429)
-        max_attempts = 5
-        attempt = 0
-        wait_time = 2
-
-        while attempt < max_attempts:
-            try:
-                async for event in workflow.run_stream(query_messages):
-                    yield event
-                # Se chegou aqui, o gerador terminou com sucesso
-                return
-            except ServiceResponseException as e:
-                if not is_rate_limit_error(e):
-                    # Não é erro de rate limit, re-raise imediatamente
-                    raise
-
-                attempt += 1
-                if attempt >= max_attempts:
-                    logger.error(
-                        f"Rate limit persistente após {max_attempts} tentativas. "
-                        f"Erro: {str(e)}"
-                    )
-                    raise
-
-                logger.warning(
-                    f"Rate limit detectado durante streaming (tentativa "
-                    f"{attempt}/{max_attempts}). Aguardando {wait_time}s antes "
-                    f"de retry..."
-                )
-                await asyncio.sleep(wait_time)
-                # Backoff exponencial: 2, 4, 8, 16, 32 (máximo 60)
-                wait_time = min(wait_time * 2, 60)
+        # Executa o workflow com streaming
+        async for event in workflow.run_stream(query_messages):
+            yield event
 
     def get_agents_info(self) -> dict:
         """Retorna informações sobre os agentes disponíveis"""
