@@ -14,6 +14,7 @@ variables:
 stages:
 - stage: Lint
   displayName: "Code Quality Check"
+  condition: eq(variables['Build.Reason'], 'PullRequest')
   jobs:
   - job: PylintCheck
     displayName: "Run Pylint"
@@ -38,8 +39,7 @@ stages:
 
 - stage: Build
   displayName: "Build"
-  dependsOn: Lint
-  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  condition: ne(variables['Build.Reason'], 'PullRequest')
   jobs:
   - job: BuildImage
     pool:
