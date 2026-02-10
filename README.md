@@ -43,7 +43,9 @@ git clone <repository-url>
 cd utg-hubdemandas-agent
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt  # Produção
+# Ou para desenvolvimento:
+pip install -r requirements-dev.txt  # Inclui dependências de dev
 cp .env.example .env
 ```
 
@@ -146,8 +148,11 @@ src/
 ### Comandos Úteis
 
 ```bash
-# Instalar dependências
+# Instalar dependências de produção
 pip install -r requirements.txt
+
+# Instalar dependências de desenvolvimento (inclui produção + dev tools)
+pip install -r requirements-dev.txt
 
 # Executar em desenvolvimento
 uvicorn src.main:app --reload

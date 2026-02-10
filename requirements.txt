@@ -1,3 +1,4 @@
+# Dependências de produção
 azure-identity
 azure-ai-projects
 azure-monitor-opentelemetry
@@ -11,6 +12,3 @@ fastapi
 uvicorn[standard]
 opentelemetry-exporter-otlp-proto-grpc
 requests
-pylint
-black
-isort

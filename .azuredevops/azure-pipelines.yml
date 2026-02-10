@@ -12,8 +12,34 @@ variables:
   - group: dev
 
 stages:
+- stage: Lint
+  displayName: "Code Quality Check"
+  jobs:
+  - job: PylintCheck
+    displayName: "Run Pylint"
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
+
+    - task: UsePythonVersion@0
+      displayName: "Use Python 3.10"
+      inputs:
+        versionSpec: '3.10'
+
+    - script: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-dev.txt
+      displayName: "Install dependencies"
+
+    - script: |
+        pylint src/ --rcfile=.pylintrc --fail-under=8.0
+      displayName: "Run Pylint (min score: 8.0)"
+
 - stage: Build
   displayName: "Build"
+  dependsOn: Lint
+  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
   jobs:
   - job: BuildImage
     pool:
@@ -45,6 +71,7 @@ stages:
 - stage: Deploy
   displayName: "Deploy"
   dependsOn: Build
+  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
   jobs:
     - job: DeployContainerApp
       displayName: "Update Container App"

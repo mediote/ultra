@@ -1,0 +1,10 @@
+# Dependências de desenvolvimento
+# Instale com: pip install -r requirements-dev.txt
+# Ou: pip install -r requirements.txt -r requirements-dev.txt
+
+-r requirements.txt
+
+# Ferramentas de qualidade de código
+pylint
+black
+isort
