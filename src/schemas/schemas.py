@@ -2,7 +2,7 @@
 Schemas Pydantic para requisições e respostas da API
 """
 
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -45,6 +45,53 @@ class WorkflowRequest(BaseModel):
     }
 
 
+class UsageInfo(BaseModel):
+    """Informações de uso de tokens da resposta"""
+
+    prompt_tokens: int = Field(
+        0, description="Número de tokens no prompt (input)"
+    )
+    completion_tokens: int = Field(
+        0, description="Número de tokens na resposta (output)"
+    )
+    total_tokens: int = Field(
+        0, description="Total de tokens consumidos"
+    )
+
+
+class AnnotationInfo(BaseModel):
+    """Informação de citação/referência de documento consultado pelo agente"""
+
+    type: str = Field(
+        "file_citation",
+        description="Tipo da citação (file_citation, uri_citation)",
+    )
+    title: str = Field(
+        "",
+        description="Título/label do documento referenciado",
+    )
+    url: Optional[str] = Field(
+        None,
+        description="URL para citações de URI",
+    )
+    file_id: Optional[str] = Field(
+        None,
+        description="ID do arquivo para citações de arquivo",
+    )
+    snippet: Optional[str] = Field(
+        None,
+        description="Trecho citado do documento fonte",
+    )
+    start_index: Optional[int] = Field(
+        None,
+        description="Índice inicial no texto onde a citação se aplica",
+    )
+    end_index: Optional[int] = Field(
+        None,
+        description="Índice final no texto onde a citação se aplica",
+    )
+
+
 class WorkflowResponse(BaseModel):
     """Schema para resposta de execução de workflow"""
 
@@ -68,6 +115,14 @@ class WorkflowResponse(BaseModel):
         description="ID da thread para continuar a conversa",
         example="thread-12345",
     )
+    usage: Optional[UsageInfo] = Field(
+        None,
+        description="Informações de uso de tokens (quando disponível)",
+    )
+    annotations: Optional[List[AnnotationInfo]] = Field(
+        None,
+        description="Citações/referências dos documentos consultados pelo agente",
+    )
 
     model_config = {
         "json_schema_extra": {
@@ -79,6 +134,20 @@ class WorkflowResponse(BaseModel):
                     "projetos de gestão de mudanças organizacionais..."
                 ),
                 "thread_id": "thread-12345",
+                "usage": {
+                    "prompt_tokens": 150,
+                    "completion_tokens": 200,
+                    "total_tokens": 350,
+                },
+                "annotations": [
+                    {
+                        "type": "file_citation",
+                        "title": "PG-CO.72.0015 - Diretrizes PPR",
+                        "snippet": "Trecho do documento...",
+                        "start_index": 10,
+                        "end_index": 50,
+                    }
+                ],
             }
         }
     }

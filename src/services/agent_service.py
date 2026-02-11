@@ -3,10 +3,15 @@ Serviço de criação e gerenciamento de agentes
 """
 
 # pylint: disable=no-name-in-module
-from agent_framework.azure import AzureOpenAIResponsesClient
+import logging
+
+from agent_framework.azure import AzureOpenAIChatClient
+from azure.identity import DefaultAzureCredential
 
 from src.core.settings import get_settings
 from src.tools.search_vector_index import create_search_tool
+
+logger = logging.getLogger(__name__)
 
 # Obtém as configurações
 settings = get_settings()
@@ -39,44 +44,34 @@ def load_prompt(filename: str, subfolder: str = None) -> str:
         raise FileNotFoundError(f"Prompt file not found: {prompt_path}")
 
 
-def create_responses_client() -> AzureOpenAIResponsesClient:
-    """Cria o cliente Azure OpenAI Responses usando API key"""
-    if not settings.azure_openai_endpoint:
-        raise ValueError("AZURE_OPENAI_ENDPOINT não configurado no arquivo .env")
+def create_chat_client() -> AzureOpenAIChatClient:
+    """Cria o cliente Azure OpenAI Chat usando Azure credentials"""
+    credential = DefaultAzureCredential()
 
-    if not settings.azure_openai_api_key:
-        raise ValueError("AZURE_OPENAI_API_KEY não configurado no arquivo .env")
-
-    # Remove barra final do endpoint se houver
-    endpoint: str = str(settings.azure_openai_endpoint).rstrip("/")
-
-    # API version deve ser "preview" para Responses API
-    api_version = settings.azure_openai_api_version
-
-    return AzureOpenAIResponsesClient(
-        endpoint=endpoint,
+    return AzureOpenAIChatClient(
+        endpoint=settings.azure_openai_endpoint,
         deployment_name=settings.azure_openai_deployment_name,
-        api_version=api_version,
-        api_key=settings.azure_openai_api_key,
+        credential=credential,
+        api_version=settings.azure_openai_api_version,
     )
 
 
-def create_supervisor_agent(responses_client: AzureOpenAIResponsesClient):
+def create_supervisor_agent(chat_client: AzureOpenAIChatClient):
     """
     Cria o agente orquestrador
 
     Args:
-        responses_client: Cliente Azure OpenAI Responses
+        chat_client: Cliente Azure OpenAI Chat
     """
     prompt = load_prompt("orquestrador.md", subfolder="groupchat")
 
-    return responses_client.as_agent(
+    return chat_client.as_agent(
         name="Agent_Orquestrador",
         instructions=prompt,
     )
 
 
-def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
+def create_ssma_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente especializado em SSMA"""
     prompt = load_prompt("ssma.md", subfolder="groupchat")
     # Índice fixo para SSMA
@@ -88,14 +83,14 @@ def create_ssma_agent(responses_client: AzureOpenAIResponsesClient):
             "Search SSMA documents using Azure AI Search " "(lexical / hybrid ready)."
         ),
     )
-    return responses_client.as_agent(
+    return chat_client.as_agent(
         name="Agente_SSMA",
         instructions=prompt,
         tools=[search_ssma_tool],
     )
 
 
-def create_esg_agent(responses_client: AzureOpenAIResponsesClient):
+def create_esg_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente especializado em Sustentabilidade"""
     prompt = load_prompt("esg.md", subfolder="groupchat")
     # Índice fixo para ESG
@@ -107,14 +102,14 @@ def create_esg_agent(responses_client: AzureOpenAIResponsesClient):
             "Search ESG documents using Azure AI Search " "(lexical / hybrid ready)."
         ),
     )
-    return responses_client.as_agent(
+    return chat_client.as_agent(
         name="Agente_ESG",
         instructions=prompt,
         tools=[search_esg_tool],
     )
 
 
-def create_juridico_agent(responses_client: AzureOpenAIResponsesClient):
+def create_juridico_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente especializado em Jurídico"""
     prompt = load_prompt("juridico.md", subfolder="groupchat")
     # Índice fixo para Jurídico
@@ -128,23 +123,23 @@ def create_juridico_agent(responses_client: AzureOpenAIResponsesClient):
             "(lexical / hybrid ready)."
         ),
     )
-    return responses_client.as_agent(
+    return chat_client.as_agent(
         name="Agente_Juridico",
         instructions=prompt,
         tools=[search_juridico_tool],
     )
 
 
-def create_snow_agent(responses_client: AzureOpenAIResponsesClient):
+def create_snow_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente especializado em SNOW (ServiceNow)"""
     prompt = load_prompt("snow.md", subfolder="groupchat")
-    return responses_client.as_agent(
+    return chat_client.as_agent(
         name="Agente_SNOW",
         instructions=prompt,
     )
 
 
-def create_gmo_agent(responses_client: AzureOpenAIResponsesClient):
+def create_gmo_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente especializado em GMO"""
     prompt = load_prompt("gmo.md", subfolder="groupchat")
     # Índice fixo para GMO
@@ -156,17 +151,17 @@ def create_gmo_agent(responses_client: AzureOpenAIResponsesClient):
             "Search GMO documents using Azure AI Search " "(lexical / hybrid ready)."
         ),
     )
-    return responses_client.as_agent(
+    return chat_client.as_agent(
         name="Agente_GMO",
         instructions=prompt,
         tools=[search_gmo_tool],
     )
 
 
-def create_geral_agent(responses_client: AzureOpenAIResponsesClient):
+def create_geral_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente Ultra para responder sobre capacidades do sistema"""
     prompt = load_prompt("ultra.md", subfolder="groupchat")
-    return responses_client.as_agent(
+    return chat_client.as_agent(
         name="Agent_Ultra",
         instructions=prompt,
     )
