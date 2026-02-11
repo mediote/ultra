@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     azure_search_top_k: int = Field(default=5, alias="AZURE_SEARCH_TOP_K")
 
     # Authentication
-    auth_enabled: bool = Field(default=True, alias="AUTH_ENABLED")
+    auth_enabled: bool = Field(default=False, alias="AUTH_ENABLED")
     api_key: Optional[str] = Field(default=None, alias="API_KEY")
 
     @field_validator("auth_enabled", mode="before")
