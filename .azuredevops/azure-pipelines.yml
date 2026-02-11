@@ -128,7 +128,9 @@ stages:
                   AZURE_SEARCH_API_KEY="$(AZURE_SEARCH_API_KEY)" \
                   AZURE_SEARCH_TOP_K="$(AZURE_SEARCH_TOP_K)" \
                   API_HOST="0.0.0.0" \
-                  API_PORT="8000"
+                  API_PORT="8000" \
+                  AUTH_ENABLED="$(AUTH_ENABLED)" \
+                  API_KEY="$(API_KEY)" 
 
 
               echo "Container App update initiated successfully"
