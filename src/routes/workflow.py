@@ -49,9 +49,7 @@ def _build_citations_from_search_results(search_results: list[dict]) -> list[dic
 
         # Cria um snippet do conteúdo (primeiros 200 caracteres)
         snippet = (
-            content_text[:200] + "..."
-            if len(content_text) > 200
-            else content_text
+            content_text[:200] + "..." if len(content_text) > 200 else content_text
         )
 
         citations.append(
@@ -77,7 +75,8 @@ def _build_citations_from_search_results(search_results: list[dict]) -> list[dic
 def _get_agent_response(conversation, citations: list[dict] = None):
     """
     Extrai a resposta completa do agente especializado.
-    Prioriza agentes especializados, mas retorna Agent_Orquestrador se não houver outro agente.
+    Prioriza agentes especializados, mas retorna Agent_Orquestrador
+    se não houver outro agente.
 
     Args:
         conversation: Lista de mensagens do workflow
@@ -94,7 +93,8 @@ def _get_agent_response(conversation, citations: list[dict] = None):
 
     logger.debug(f"Total de mensagens na conversa: {len(conversation)}")
 
-    # Primeiro, tenta encontrar resposta de agente especializado (não Agent_Orquestrador)
+    # Primeiro, tenta encontrar resposta de agente especializado
+    # (não Agent_Orquestrador)
     specialized_agent_response = None
 
     for msg in reversed(conversation):
@@ -128,7 +128,8 @@ def _get_agent_response(conversation, citations: list[dict] = None):
                 "annotations": citations,
             }
 
-        # Se é Agent_Orquestrador e ainda não encontrou agente especializado, guarda como fallback
+        # Se é Agent_Orquestrador e ainda não encontrou agente especializado,
+        # guarda como fallback
         if author_name == "Agent_Orquestrador" and specialized_agent_response is None:
             specialized_agent_response = {
                 "role": role,
@@ -181,7 +182,8 @@ async def run_workflow(
         logger.info(
             f"Recebida requisição de {auth.get('user_name', 'unknown')} "
             f"(método: {auth.get('auth_method', 'unknown')}): "
-            f"message='{request.message[:50]}...', thread_id={request.thread_id}"
+            f"message='{request.message[:50]}...', "
+            f"thread_id={request.thread_id}"
         )
 
         conversation, thread_id, usage_dict, search_results = (
@@ -192,7 +194,8 @@ async def run_workflow(
         )
 
         logger.info(
-            f"Workflow executado. Conversa retornada com {len(conversation)} mensagens. "
+            f"Workflow executado. Conversa retornada com "
+            f"{len(conversation)} mensagens. "
             f"Usage: {usage_dict}, Search results: {len(search_results)}"
         )
 
@@ -212,7 +215,8 @@ async def run_workflow(
 
             logger.info(
                 f"Usage dict recebido: {usage_dict} -> "
-                f"prompt={input_tokens}, completion={output_tokens}, total={total_tokens}"
+                f"prompt={input_tokens}, completion={output_tokens}, "
+                f"total={total_tokens}"
             )
 
             if input_tokens > 0 or output_tokens > 0:
@@ -266,9 +270,7 @@ async def run_workflow(
                 thread_id=thread_id,
                 usage=usage_info,
                 annotations=(
-                    [AnnotationInfo(**a) for a in citations]
-                    if citations
-                    else None
+                    [AnnotationInfo(**a) for a in citations] if citations else None
                 ),
             )
 

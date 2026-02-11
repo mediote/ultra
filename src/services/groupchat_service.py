@@ -10,14 +10,13 @@ from agent_framework import (
     AgentResponse,
     AgentResponseUpdate,
     Message,
-    Role,
     UsageDetails,
     add_usage_details,
 )
-from agent_framework.orchestrations import GroupChatBuilder
 
 # pylint: disable=no-name-in-module
 from agent_framework.azure import AzureOpenAIChatClient
+from agent_framework.orchestrations import GroupChatBuilder
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +38,7 @@ from src.tools.search_vector_index import (
 
 def _extract_usage_from_contents(contents) -> Optional[UsageDetails]:
     """Extrai UsageDetails de uma lista de Content objects."""
-    for content in (contents or []):
+    for content in contents or []:
         if getattr(content, "type", None) == "usage":
             ud = getattr(content, "usage_details", None)
             if ud:
@@ -168,15 +167,11 @@ class GroupChatService:
         if total_usage:
             try:
                 usage_dict = {
-                    "input_token_count": (
-                        total_usage.get("input_token_count", 0) or 0
-                    ),
+                    "input_token_count": (total_usage.get("input_token_count", 0) or 0),
                     "output_token_count": (
                         total_usage.get("output_token_count", 0) or 0
                     ),
-                    "total_token_count": (
-                        total_usage.get("total_token_count", 0) or 0
-                    ),
+                    "total_token_count": (total_usage.get("total_token_count", 0) or 0),
                 }
             except Exception as e:
                 logger.warning(f"Erro ao converter usage para dict: {e}")
@@ -187,10 +182,9 @@ class GroupChatService:
             usage_dict.get("input_token_count", 0) > 0
             or usage_dict.get("output_token_count", 0) > 0
         ):
-            usage_dict["total_token_count"] = (
-                usage_dict.get("input_token_count", 0)
-                + usage_dict.get("output_token_count", 0)
-            )
+            usage_dict["total_token_count"] = usage_dict.get(
+                "input_token_count", 0
+            ) + usage_dict.get("output_token_count", 0)
 
         # Coleta resultados de busca para citações
         search_results = get_collected_search_results()

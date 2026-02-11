@@ -42,19 +42,11 @@ class Settings(BaseSettings):
     @field_validator("auth_enabled", mode="before")
     @classmethod
     def parse_auth_enabled(cls, v):
-        """Converte string para boolean corretamente"""
+        """Converte string para boolean"""
         if isinstance(v, bool):
             return v
         if isinstance(v, str):
-            # Converte strings para boolean
-            lower_v = v.lower().strip()
-            if lower_v in ("true", "1", "yes", "on", "enabled"):
-                return True
-            elif lower_v in ("false", "0", "no", "off", "disabled"):
-                return False
-            # Se não reconhecer, assume True (comportamento padrão)
-            return True
-        # Para outros tipos, converte para boolean
+            return v.lower().strip() in ("true", "1", "yes", "on", "enabled")
         return bool(v)
 
     # Entra ID (Microsoft Identity Platform)
