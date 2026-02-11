@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     )
 
     # Azure OpenAI
-    azure_openai_api_key: str = Field(..., alias="AZURE_OPENAI_API_KEY")
+    # API key é opcional quando usando Azure credentials (DefaultAzureCredential)
+    azure_openai_api_key: Optional[str] = Field(default=None, alias="AZURE_OPENAI_API_KEY")
     azure_openai_api_version: Optional[str] = Field(
         default=None, alias="AZURE_OPENAI_API_VERSION"
     )
@@ -31,6 +32,33 @@ class Settings(BaseSettings):
     azure_search_endpoint: str = Field(..., alias="AZURE_SEARCH_ENDPOINT")
     azure_search_api_key: str = Field(..., alias="AZURE_SEARCH_API_KEY")
     azure_search_top_k: int = Field(default=5, alias="AZURE_SEARCH_TOP_K")
+
+    # Authentication
+    auth_enabled: bool = Field(default=True, alias="AUTH_ENABLED")
+    api_key: Optional[str] = Field(default=None, alias="API_KEY")
+    
+    @field_validator("auth_enabled", mode="before")
+    @classmethod
+    def parse_auth_enabled(cls, v):
+        """Converte string para boolean corretamente"""
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            # Converte strings para boolean
+            lower_v = v.lower().strip()
+            if lower_v in ("true", "1", "yes", "on", "enabled"):
+                return True
+            elif lower_v in ("false", "0", "no", "off", "disabled"):
+                return False
+            # Se não reconhecer, assume True (comportamento padrão)
+            return True
+        # Para outros tipos, converte para boolean
+        return bool(v)
+    
+    # Entra ID (Microsoft Identity Platform)
+    entra_tenant_id: Optional[str] = Field(default=None, alias="ENTRA_TENANT_ID")
+    entra_client_id: Optional[str] = Field(default=None, alias="ENTRA_CLIENT_ID")
+    entra_audience: Optional[str] = Field(default=None, alias="ENTRA_AUDIENCE")
 
     # Root path
     base_dir: Path = Path(__file__).resolve().parent.parent

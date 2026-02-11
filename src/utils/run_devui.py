@@ -19,7 +19,7 @@ from src.services.agent_service import (
     create_geral_agent,
     create_gmo_agent,
     create_juridico_agent,
-    create_responses_client,
+    create_chat_client,
     create_snow_agent,
     create_ssma_agent,
     create_supervisor_agent,
@@ -27,16 +27,16 @@ from src.services.agent_service import (
 from src.services.groupchat_service import groupchat_service
 
 # Cria o cliente Azure OpenAI Responses
-_responses_client = create_responses_client()
+_chat_client = create_chat_client()
 
 # Cria todos os agentes
-Agent_Orquestrador = create_supervisor_agent(_responses_client)
-Agent_Ultra = create_geral_agent(_responses_client)
-Agente_SSMA = create_ssma_agent(_responses_client)
-Agente_ESG = create_esg_agent(_responses_client)
-Agente_Juridico = create_juridico_agent(_responses_client)
-Agente_SNOW = create_snow_agent(_responses_client)
-Agente_GMO = create_gmo_agent(_responses_client)
+Agent_Orquestrador = create_supervisor_agent(_chat_client)
+Agent_Ultra = create_geral_agent(_chat_client)
+Agente_SSMA = create_ssma_agent(_chat_client)
+Agente_ESG = create_esg_agent(_chat_client)
+Agente_Juridico = create_juridico_agent(_chat_client)
+Agente_SNOW = create_snow_agent(_chat_client)
+Agente_GMO = create_gmo_agent(_chat_client)
 
 
 ultragaz_workflow = groupchat_service._get_or_create_workflow()

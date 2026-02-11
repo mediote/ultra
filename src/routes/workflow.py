@@ -7,7 +7,13 @@ import logging
 from agent_framework.exceptions import ServiceResponseException
 from fastapi import APIRouter, HTTPException, status
 
-from src.schemas.schemas import WorkflowRequest, WorkflowResponse
+from src.core.auth import require_auth
+from src.schemas.schemas import (
+    AnnotationInfo,
+    UsageInfo,
+    WorkflowRequest,
+    WorkflowResponse,
+)
 from src.services.groupchat_service import groupchat_service
 
 logger = logging.getLogger(__name__)
@@ -15,27 +21,108 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/workflow", tags=["workflow"])
 
 
+def _extract_citations_from_conversation(conversation) -> list[dict]:
+    """
+    Extrai citações dos resultados de busca (function_result) do TURN ATUAL.
+
+    O agent_framework não adiciona annotations automaticamente para custom tools
+    (@tool). As citações são construídas a partir dos resultados de busca
+    contidos nos Content(type="function_result") das mensagens.
+
+    Apenas mensagens após a ÚLTIMA mensagem do usuário são consideradas,
+    para evitar retornar citações de turns anteriores.
+
+    Returns:
+        Lista de dicts com informações das citações (deduplicado por título)
+    """
+    # Encontra o índice da última mensagem do usuário (início do turn atual)
+    last_user_idx = -1
+    for idx, msg in enumerate(conversation):
+        role = str(getattr(msg, "role", ""))
+        if role == "user":
+            last_user_idx = idx
+
+    # Só processa mensagens do turn atual (após a última mensagem do usuário)
+    current_turn_messages = conversation[last_user_idx + 1:] if last_user_idx >= 0 else conversation
+
+    citations = []
+    seen_titles = set()
+
+    for msg in current_turn_messages:
+        contents = getattr(msg, "contents", []) or []
+        for content in contents:
+            if getattr(content, "type", None) != "function_result":
+                continue
+
+            # O resultado da tool de busca está no atributo 'result'
+            result = getattr(content, "result", None)
+            if not result:
+                continue
+
+            # result pode ser uma string JSON ou uma lista de dicts
+            search_results = result
+            if isinstance(result, str):
+                try:
+                    import json
+                    search_results = json.loads(result)
+                except (json.JSONDecodeError, TypeError):
+                    continue
+
+            if not isinstance(search_results, list):
+                continue
+
+            for item in search_results:
+                if not isinstance(item, dict):
+                    continue
+
+                title = item.get("title", "").strip()
+                content_text = item.get("content", "").strip()
+
+                if not title or title in seen_titles:
+                    continue
+
+                seen_titles.add(title)
+
+                # Cria um snippet do conteúdo (primeiros 200 caracteres)
+                snippet = content_text[:200] + "..." if len(content_text) > 200 else content_text
+
+                citations.append(
+                    {
+                        "type": "file_citation",
+                        "title": title,
+                        "url": None,
+                        "file_id": None,
+                        "snippet": snippet,
+                        "start_index": None,
+                        "end_index": None,
+                    }
+                )
+
+    if citations:
+        logger.info(f"Citações extraídas do turn atual: {len(citations)} documentos únicos")
+
+    return citations
+
+
 def _get_agent_response(conversation):
     """
     Extrai a resposta completa do agente especializado.
     Prioriza agentes especializados, mas retorna Agent_Orquestrador se não houver outro agente.
 
+    As citações são extraídas dos resultados de busca (function_result) presentes
+    na conversa e associadas à resposta do agente.
+
     Returns:
-        Dict com role, author_name e text, ou None se não encontrar
+        Dict com role, author_name, text e annotations, ou None se não encontrar
     """
     if not conversation:
         logger.warning("Conversa vazia recebida")
         return None
 
-    # Log para debug
+    # Extrai citações dos resultados de busca na conversa inteira
+    citations = _extract_citations_from_conversation(conversation)
+
     logger.debug(f"Total de mensagens na conversa: {len(conversation)}")
-    for idx, msg in enumerate(conversation):
-        role = str(getattr(msg, "role", ""))
-        author_name = getattr(msg, "author_name", None)
-        text = getattr(msg, "text", "")[:100] if getattr(msg, "text", "") else ""
-        logger.debug(
-            f"Mensagem {idx}: role={role}, author={author_name}, text_preview={text}"
-        )
 
     # Primeiro, tenta encontrar resposta de agente especializado (não Agent_Orquestrador)
     specialized_agent_response = None
@@ -46,37 +133,27 @@ def _get_agent_response(conversation):
         text = getattr(msg, "text", "")
 
         # Ignora mensagens de tool e user
-        if role == "tool":
-            logger.debug(f"Ignorando mensagem de tool: {text[:50]}")
-            continue
-        if role == "user":
-            logger.debug(f"Ignorando mensagem do user: {text[:50]}")
+        if role in ("tool", "user"):
             continue
 
         # Ignora mensagens vazias ou que parecem ser JSON de query
-        if not text:
-            logger.debug("Ignorando mensagem vazia")
-            continue
-        if text.strip().startswith("{"):
-            logger.debug(f"Ignorando mensagem que parece JSON: {text[:50]}")
+        if not text or text.strip().startswith("{"):
             continue
 
         # Ignora mensagens de terminação do Agent_Orquestrador
         if author_name == "Agent_Orquestrador" and (
             "terminated" in text.lower() or "terminate" in text.lower()
         ):
-            logger.debug(
-                f"Ignorando mensagem de terminação do Agent_Orquestrador: {text[:50]}"
-            )
             continue
 
-        # Se não é Agent_Orquestrador, é um agente especializado ou geral - retorna imediatamente
+        # Se não é Agent_Orquestrador, é um agente especializado ou geral
         if author_name != "Agent_Orquestrador":
-            logger.debug(f"Encontrada resposta de agente: {author_name}")
+            logger.info(f"Resposta do agente: {author_name}, citações: {len(citations)}")
             return {
                 "role": role,
                 "author_name": author_name,
                 "text": text,
+                "annotations": citations,
             }
 
         # Se é Agent_Orquestrador e ainda não encontrou agente especializado, guarda como fallback
@@ -85,16 +162,10 @@ def _get_agent_response(conversation):
                 "role": role,
                 "author_name": author_name,
                 "text": text,
+                "annotations": citations,
             }
-            logger.debug(
-                f"Guardando resposta do Agent_Orquestrador como fallback: {text[:50]}"
-            )
 
-    # Se encontrou resposta do Agent_Orquestrador mas não de agente especializado, retorna Agent_Orquestrador
     if specialized_agent_response:
-        logger.debug(
-            "Retornando resposta do Agent_Orquestrador (nenhum agente especializado encontrado)"
-        )
         return specialized_agent_response
 
     logger.warning("Nenhuma resposta útil encontrada na conversa")
@@ -120,29 +191,59 @@ def _get_agent_response(conversation):
     response_model=WorkflowResponse,
     response_description="Resposta completa do workflow",
 )
-async def run_workflow(request: WorkflowRequest):
+async def run_workflow(
+    request: WorkflowRequest,
+    auth: dict = require_auth(),
+):
     """
     Executa o workflow e retorna a resposta completa.
 
     Args:
         request: Requisição contendo a mensagem do usuário e opcionalmente thread_id
+        auth: Informações de autenticação (injetado automaticamente)
 
     Returns:
         WorkflowResponse com role, author_name, text e thread_id
     """
     try:
         logger.info(
-            f"Recebida requisição: message='{request.message[:50]}...', thread_id={request.thread_id}"
+            f"Recebida requisição de {auth.get('user_name', 'unknown')} "
+            f"(método: {auth.get('auth_method', 'unknown')}): "
+            f"message='{request.message[:50]}...', thread_id={request.thread_id}"
         )
 
-        conversation, thread_id = await groupchat_service.run_workflow(
+        conversation, thread_id, usage_dict = await groupchat_service.run_workflow(
             request.message,
             thread_id=request.thread_id,
         )
 
         logger.info(
-            f"Workflow executado. Conversa retornada com {len(conversation)} mensagens"
+            f"Workflow executado. Conversa retornada com {len(conversation)} mensagens. "
+            f"Usage: {usage_dict}"
         )
+
+        # Build usage info from collected token data
+        usage_info = None
+        if usage_dict:
+            input_tokens = int(usage_dict.get("input_token_count", 0) or 0)
+            output_tokens = int(usage_dict.get("output_token_count", 0) or 0)
+            total_tokens = int(usage_dict.get("total_token_count", 0) or 0)
+            
+            # Se total_token_count não veio, calcula
+            if total_tokens == 0 and (input_tokens > 0 or output_tokens > 0):
+                total_tokens = input_tokens + output_tokens
+            
+            logger.info(
+                f"Usage dict recebido: {usage_dict} -> "
+                f"prompt={input_tokens}, completion={output_tokens}, total={total_tokens}"
+            )
+            
+            if input_tokens > 0 or output_tokens > 0:
+                usage_info = UsageInfo(
+                    prompt_tokens=input_tokens,
+                    completion_tokens=output_tokens,
+                    total_tokens=total_tokens,
+                )
 
         # Extrai a resposta completa do agente especializado
         agent_response = _get_agent_response(conversation)
@@ -179,6 +280,7 @@ async def run_workflow(request: WorkflowRequest):
             )
 
             # Retorna a última mensagem mesmo que seja do Agent_Orquestrador ou tool
+            fallback_citations = _extract_citations_from_conversation(conversation)
             return WorkflowResponse(
                 role=str(getattr(last_msg, "role", "assistant")),
                 author_name=getattr(last_msg, "author_name", None),
@@ -186,13 +288,27 @@ async def run_workflow(request: WorkflowRequest):
                     last_msg, "text", "Não foi possível obter resposta do agente."
                 ),
                 thread_id=thread_id,
+                usage=usage_info,
+                annotations=(
+                    [AnnotationInfo(**a) for a in fallback_citations]
+                    if fallback_citations
+                    else None
+                ),
             )
+
+        # Build annotation list from agent response
+        raw_annotations = agent_response.get("annotations", [])
+        annotation_list = (
+            [AnnotationInfo(**a) for a in raw_annotations] if raw_annotations else None
+        )
 
         return WorkflowResponse(
             role=agent_response["role"],
             author_name=agent_response["author_name"],
             text=agent_response["text"],
             thread_id=thread_id,
+            usage=usage_info,
+            annotations=annotation_list,
         )
 
     except ServiceResponseException as e:
