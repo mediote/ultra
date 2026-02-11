@@ -43,7 +43,9 @@ def _extract_citations_from_conversation(conversation) -> list[dict]:
             last_user_idx = idx
 
     # Só processa mensagens do turn atual (após a última mensagem do usuário)
-    current_turn_messages = conversation[last_user_idx + 1:] if last_user_idx >= 0 else conversation
+    current_turn_messages = (
+        conversation[last_user_idx + 1 :] if last_user_idx >= 0 else conversation
+    )
 
     citations = []
     seen_titles = set()
@@ -64,6 +66,7 @@ def _extract_citations_from_conversation(conversation) -> list[dict]:
             if isinstance(result, str):
                 try:
                     import json
+
                     search_results = json.loads(result)
                 except (json.JSONDecodeError, TypeError):
                     continue
@@ -84,7 +87,11 @@ def _extract_citations_from_conversation(conversation) -> list[dict]:
                 seen_titles.add(title)
 
                 # Cria um snippet do conteúdo (primeiros 200 caracteres)
-                snippet = content_text[:200] + "..." if len(content_text) > 200 else content_text
+                snippet = (
+                    content_text[:200] + "..."
+                    if len(content_text) > 200
+                    else content_text
+                )
 
                 citations.append(
                     {
@@ -99,7 +106,9 @@ def _extract_citations_from_conversation(conversation) -> list[dict]:
                 )
 
     if citations:
-        logger.info(f"Citações extraídas do turn atual: {len(citations)} documentos únicos")
+        logger.info(
+            f"Citações extraídas do turn atual: {len(citations)} documentos únicos"
+        )
 
     return citations
 
@@ -148,7 +157,9 @@ def _get_agent_response(conversation):
 
         # Se não é Agent_Orquestrador, é um agente especializado ou geral
         if author_name != "Agent_Orquestrador":
-            logger.info(f"Resposta do agente: {author_name}, citações: {len(citations)}")
+            logger.info(
+                f"Resposta do agente: {author_name}, citações: {len(citations)}"
+            )
             return {
                 "role": role,
                 "author_name": author_name,
@@ -228,16 +239,16 @@ async def run_workflow(
             input_tokens = int(usage_dict.get("input_token_count", 0) or 0)
             output_tokens = int(usage_dict.get("output_token_count", 0) or 0)
             total_tokens = int(usage_dict.get("total_token_count", 0) or 0)
-            
+
             # Se total_token_count não veio, calcula
             if total_tokens == 0 and (input_tokens > 0 or output_tokens > 0):
                 total_tokens = input_tokens + output_tokens
-            
+
             logger.info(
                 f"Usage dict recebido: {usage_dict} -> "
                 f"prompt={input_tokens}, completion={output_tokens}, total={total_tokens}"
             )
-            
+
             if input_tokens > 0 or output_tokens > 0:
                 usage_info = UsageInfo(
                     prompt_tokens=input_tokens,

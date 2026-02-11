@@ -103,13 +103,20 @@ class GroupChatService:
                         ud = getattr(content, "usage_details", None)
                         if ud:
                             total_usage = add_usage_details(total_usage, ud)
-                            logger.debug(f"Usage capturado de AgentRunUpdateEvent: {ud}")
+                            logger.debug(
+                                f"Usage capturado de AgentRunUpdateEvent: {ud}"
+                            )
 
             # Captura usage de AgentRunEvent.data (AgentResponse) - fallback
             elif isinstance(event, AgentRunEvent):
                 agent_response = event.data
-                if hasattr(agent_response, "usage_details") and agent_response.usage_details:
-                    total_usage = add_usage_details(total_usage, agent_response.usage_details)
+                if (
+                    hasattr(agent_response, "usage_details")
+                    and agent_response.usage_details
+                ):
+                    total_usage = add_usage_details(
+                        total_usage, agent_response.usage_details
+                    )
 
             if isinstance(event, WorkflowOutputEvent):
                 conversation = cast(List[ChatMessage], event.data)
@@ -129,15 +136,33 @@ class GroupChatService:
                         # UsageDetails é um TypedDict (subclass de dict)
                         if isinstance(total_usage, dict):
                             usage_dict = {
-                                "input_token_count": total_usage.get("input_token_count", 0) or 0,
-                                "output_token_count": total_usage.get("output_token_count", 0) or 0,
-                                "total_token_count": total_usage.get("total_token_count", 0) or 0,
+                                "input_token_count": total_usage.get(
+                                    "input_token_count", 0
+                                )
+                                or 0,
+                                "output_token_count": total_usage.get(
+                                    "output_token_count", 0
+                                )
+                                or 0,
+                                "total_token_count": total_usage.get(
+                                    "total_token_count", 0
+                                )
+                                or 0,
                             }
                         else:
                             usage_dict = {
-                                "input_token_count": getattr(total_usage, "input_token_count", 0) or 0,
-                                "output_token_count": getattr(total_usage, "output_token_count", 0) or 0,
-                                "total_token_count": getattr(total_usage, "total_token_count", 0) or 0,
+                                "input_token_count": getattr(
+                                    total_usage, "input_token_count", 0
+                                )
+                                or 0,
+                                "output_token_count": getattr(
+                                    total_usage, "output_token_count", 0
+                                )
+                                or 0,
+                                "total_token_count": getattr(
+                                    total_usage, "total_token_count", 0
+                                )
+                                or 0,
                             }
                     except Exception as e:
                         logger.warning(f"Erro ao converter usage para dict: {e}")

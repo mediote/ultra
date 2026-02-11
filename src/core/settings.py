@@ -19,7 +19,9 @@ class Settings(BaseSettings):
 
     # Azure OpenAI
     # API key é opcional quando usando Azure credentials (DefaultAzureCredential)
-    azure_openai_api_key: Optional[str] = Field(default=None, alias="AZURE_OPENAI_API_KEY")
+    azure_openai_api_key: Optional[str] = Field(
+        default=None, alias="AZURE_OPENAI_API_KEY"
+    )
     azure_openai_api_version: Optional[str] = Field(
         default=None, alias="AZURE_OPENAI_API_VERSION"
     )
@@ -36,7 +38,7 @@ class Settings(BaseSettings):
     # Authentication
     auth_enabled: bool = Field(default=True, alias="AUTH_ENABLED")
     api_key: Optional[str] = Field(default=None, alias="API_KEY")
-    
+
     @field_validator("auth_enabled", mode="before")
     @classmethod
     def parse_auth_enabled(cls, v):
@@ -54,7 +56,7 @@ class Settings(BaseSettings):
             return True
         # Para outros tipos, converte para boolean
         return bool(v)
-    
+
     # Entra ID (Microsoft Identity Platform)
     entra_tenant_id: Optional[str] = Field(default=None, alias="ENTRA_TENANT_ID")
     entra_client_id: Optional[str] = Field(default=None, alias="ENTRA_CLIENT_ID")

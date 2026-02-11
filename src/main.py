@@ -32,7 +32,7 @@ app = FastAPI(
     A API requer autenticação via:
     - **API Key**: Header `X-API-Key` (para serviços)
     - **Bearer Token**: Header `Authorization: Bearer <token>` (JWT do Entra ID)
-    
+
     Configure as variáveis de ambiente:
     - `API_KEY`: Chave de API para autenticação de serviços
     - `ENTRA_TENANT_ID`: Tenant ID do Entra ID

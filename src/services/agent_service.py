@@ -47,7 +47,7 @@ def load_prompt(filename: str, subfolder: str = None) -> str:
 def create_chat_client() -> AzureOpenAIChatClient:
     """Cria o cliente Azure OpenAI Chat usando Azure credentials"""
     credential = DefaultAzureCredential()
-    
+
     return AzureOpenAIChatClient(
         endpoint=settings.azure_openai_endpoint,
         deployment_name=settings.azure_openai_deployment_name,
