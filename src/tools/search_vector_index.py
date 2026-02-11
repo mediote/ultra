@@ -3,6 +3,8 @@ Tool for searching documents in Azure AI Search index.
 Generic implementation that accepts index name as parameter.
 """
 
+import logging
+from contextvars import ContextVar
 from typing import Any, Dict, List
 
 from agent_framework import tool
@@ -11,8 +13,26 @@ from azure.search.documents import SearchClient
 
 from src.core.settings import get_settings
 
+logger = logging.getLogger(__name__)
+
 # Obtém as configurações
 settings = get_settings()
+
+# ContextVar para armazenar resultados de busca por requisição (async-safe)
+# Cada request async tem seu próprio contexto
+_collected_search_results: ContextVar[List[Dict[str, Any]]] = ContextVar(
+    "_collected_search_results", default=[]
+)
+
+
+def clear_search_results():
+    """Limpa os resultados coletados. Chamar antes de cada workflow run."""
+    _collected_search_results.set([])
+
+
+def get_collected_search_results() -> List[Dict[str, Any]]:
+    """Retorna todos os resultados de busca coletados durante o workflow."""
+    return _collected_search_results.get([])
 
 
 def _get_search_client(index_name: str) -> SearchClient:
@@ -101,6 +121,16 @@ def create_search_tool(index_name: str, tool_name: str = None, description: str 
         Returns:
             Lista de dicionários com os resultados da busca
         """
-        return _search_index(query=query, index_name=index_name, top_k=top_k)
+        results = _search_index(query=query, index_name=index_name, top_k=top_k)
+
+        # Armazena resultados para extração de citações posterior
+        collected = _collected_search_results.get([])
+        collected.extend(results)
+        _collected_search_results.set(collected)
+        logger.info(
+            f"[SEARCH] {index_name}: {len(results)} resultados para '{query[:50]}'"
+        )
+
+        return results
 
     return search_tool

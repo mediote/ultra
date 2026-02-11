@@ -21,105 +21,67 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/workflow", tags=["workflow"])
 
 
-def _extract_citations_from_conversation(conversation) -> list[dict]:
+def _build_citations_from_search_results(search_results: list[dict]) -> list[dict]:
     """
-    Extrai citações dos resultados de busca (function_result) do TURN ATUAL.
+    Constrói citações a partir dos resultados de busca coletados pela search tool.
 
-    O agent_framework não adiciona annotations automaticamente para custom tools
-    (@tool). As citações são construídas a partir dos resultados de busca
-    contidos nos Content(type="function_result") das mensagens.
-
-    Apenas mensagens após a ÚLTIMA mensagem do usuário são consideradas,
-    para evitar retornar citações de turns anteriores.
+    Os resultados são coletados diretamente da tool de busca via ContextVar
+    durante a execução do workflow, garantindo que sempre temos acesso
+    aos resultados independente da versão do agent_framework.
 
     Returns:
         Lista de dicts com informações das citações (deduplicado por título)
     """
-    # Encontra o índice da última mensagem do usuário (início do turn atual)
-    last_user_idx = -1
-    for idx, msg in enumerate(conversation):
-        role = str(getattr(msg, "role", ""))
-        if role == "user":
-            last_user_idx = idx
-
-    # Só processa mensagens do turn atual (após a última mensagem do usuário)
-    current_turn_messages = (
-        conversation[last_user_idx + 1 :] if last_user_idx >= 0 else conversation
-    )
-
     citations = []
     seen_titles = set()
 
-    for msg in current_turn_messages:
-        contents = getattr(msg, "contents", []) or []
-        for content in contents:
-            if getattr(content, "type", None) != "function_result":
-                continue
+    for item in search_results:
+        if not isinstance(item, dict):
+            continue
 
-            # O resultado da tool de busca está no atributo 'result'
-            result = getattr(content, "result", None)
-            if not result:
-                continue
+        title = (item.get("title") or "").strip()
+        content_text = (item.get("content") or "").strip()
 
-            # result pode ser uma string JSON ou uma lista de dicts
-            search_results = result
-            if isinstance(result, str):
-                try:
-                    import json
+        if not title or title in seen_titles:
+            continue
 
-                    search_results = json.loads(result)
-                except (json.JSONDecodeError, TypeError):
-                    continue
+        seen_titles.add(title)
 
-            if not isinstance(search_results, list):
-                continue
-
-            for item in search_results:
-                if not isinstance(item, dict):
-                    continue
-
-                title = item.get("title", "").strip()
-                content_text = item.get("content", "").strip()
-
-                if not title or title in seen_titles:
-                    continue
-
-                seen_titles.add(title)
-
-                # Cria um snippet do conteúdo (primeiros 200 caracteres)
-                snippet = (
-                    content_text[:200] + "..."
-                    if len(content_text) > 200
-                    else content_text
-                )
-
-                citations.append(
-                    {
-                        "type": "file_citation",
-                        "title": title,
-                        "url": None,
-                        "file_id": None,
-                        "snippet": snippet,
-                        "start_index": None,
-                        "end_index": None,
-                    }
-                )
-
-    if citations:
-        logger.info(
-            f"Citações extraídas do turn atual: {len(citations)} documentos únicos"
+        # Cria um snippet do conteúdo (primeiros 200 caracteres)
+        snippet = (
+            content_text[:200] + "..."
+            if len(content_text) > 200
+            else content_text
         )
+
+        citations.append(
+            {
+                "type": "file_citation",
+                "title": title,
+                "url": None,
+                "file_id": None,
+                "snippet": snippet,
+                "start_index": None,
+                "end_index": None,
+            }
+        )
+
+    logger.info(
+        f"[CITATIONS] {len(citations)} citações únicas de "
+        f"{len(search_results)} resultados de busca"
+    )
 
     return citations
 
 
-def _get_agent_response(conversation):
+def _get_agent_response(conversation, citations: list[dict] = None):
     """
     Extrai a resposta completa do agente especializado.
     Prioriza agentes especializados, mas retorna Agent_Orquestrador se não houver outro agente.
 
-    As citações são extraídas dos resultados de busca (function_result) presentes
-    na conversa e associadas à resposta do agente.
+    Args:
+        conversation: Lista de mensagens do workflow
+        citations: Lista de citações já extraídas dos search results
 
     Returns:
         Dict com role, author_name, text e annotations, ou None se não encontrar
@@ -128,8 +90,7 @@ def _get_agent_response(conversation):
         logger.warning("Conversa vazia recebida")
         return None
 
-    # Extrai citações dos resultados de busca na conversa inteira
-    citations = _extract_citations_from_conversation(conversation)
+    citations = citations or []
 
     logger.debug(f"Total de mensagens na conversa: {len(conversation)}")
 
@@ -223,15 +184,20 @@ async def run_workflow(
             f"message='{request.message[:50]}...', thread_id={request.thread_id}"
         )
 
-        conversation, thread_id, usage_dict = await groupchat_service.run_workflow(
-            request.message,
-            thread_id=request.thread_id,
+        conversation, thread_id, usage_dict, search_results = (
+            await groupchat_service.run_workflow(
+                request.message,
+                thread_id=request.thread_id,
+            )
         )
 
         logger.info(
             f"Workflow executado. Conversa retornada com {len(conversation)} mensagens. "
-            f"Usage: {usage_dict}"
+            f"Usage: {usage_dict}, Search results: {len(search_results)}"
         )
+
+        # Constrói citações a partir dos resultados de busca coletados
+        citations = _build_citations_from_search_results(search_results)
 
         # Build usage info from collected token data
         usage_info = None
@@ -257,7 +223,7 @@ async def run_workflow(
                 )
 
         # Extrai a resposta completa do agente especializado
-        agent_response = _get_agent_response(conversation)
+        agent_response = _get_agent_response(conversation, citations=citations)
 
         if not agent_response:
             # Log detalhado para debug
@@ -291,7 +257,6 @@ async def run_workflow(
             )
 
             # Retorna a última mensagem mesmo que seja do Agent_Orquestrador ou tool
-            fallback_citations = _extract_citations_from_conversation(conversation)
             return WorkflowResponse(
                 role=str(getattr(last_msg, "role", "assistant")),
                 author_name=getattr(last_msg, "author_name", None),
@@ -301,8 +266,8 @@ async def run_workflow(
                 thread_id=thread_id,
                 usage=usage_info,
                 annotations=(
-                    [AnnotationInfo(**a) for a in fallback_citations]
-                    if fallback_citations
+                    [AnnotationInfo(**a) for a in citations]
+                    if citations
                     else None
                 ),
             )
