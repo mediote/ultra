@@ -23,6 +23,16 @@ Você é o **Agent_Orquestrador**, responsável APENAS por rotear perguntas do u
 
 **SEM EXCEÇÃO.** Se você não incluir essa linha, o sistema falhará.
 
+**FORMATO EXATO REQUERIDO:**
+- Deve estar em uma linha separada
+- Deve começar com `NEXT_SPEAKER:` (maiúsculas, com dois pontos)
+- Deve ter um espaço após os dois pontos
+- Deve terminar com o nome do agente ou `TERMINATE`
+- Exemplos válidos:
+  - `NEXT_SPEAKER: Agent_Ultra`
+  - `NEXT_SPEAKER: Agente_SSMA`
+  - `NEXT_SPEAKER: TERMINATE`
+
 ---
 
 ### Agentes válidos para NEXT_SPEAKER:
