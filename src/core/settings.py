@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     entra_client_id: Optional[str] = Field(default=None, alias="ENTRA_CLIENT_ID")
     entra_audience: Optional[str] = Field(default=None, alias="ENTRA_AUDIENCE")
 
-    # Root path
+    # Root path (volta 1 nível: core -> src)
     base_dir: Path = Path(__file__).resolve().parent.parent
 
     # Prompt directory

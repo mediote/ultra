@@ -24,11 +24,11 @@ class WorkflowRequest(BaseModel):
     thread_id: Optional[str] = Field(
         None,
         description=(
-            "ID da thread para continuar conversa (opcional, cria nova thread "
-            "se não fornecido). Use o thread_id retornado em respostas "
-            "anteriores para manter contexto."
+            "ID da thread para continuar conversa (opcional). "
+            "Se não fornecido, será usado automaticamente o user_id do usuário logado. "
+            "Use o thread_id retornado em respostas anteriores para manter contexto."
         ),
-        example="thread-12345",
+        example="user_abc123-def456-ghi789",
     )
 
     model_config = {
