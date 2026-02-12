@@ -9,7 +9,7 @@ from agent_framework.azure import AzureOpenAIChatClient
 from azure.identity import DefaultAzureCredential
 
 from src.core.settings import get_settings
-from src.tools.search_vector_index import create_search_tool
+from src.maf.tools.search_vector_index import create_search_tool
 
 logger = logging.getLogger(__name__)
 
@@ -23,12 +23,14 @@ def load_prompt(filename: str, subfolder: str = None) -> str:
 
     Args:
         filename: Nome do arquivo (ex: "orquestrador.md")
-        subfolder: Subpasta dentro de prompts (ex: "groupchat")
+        subfolder: Subpasta dentro de prompts (ignorado, mantido para compatibilidade)
     """
-    if subfolder:
-        prompt_path = settings.prompts_dir / subfolder / filename
-    else:
-        prompt_path = settings.prompts_dir / filename
+    from pathlib import Path
+    
+    # Caminho base: volta de agents/ para maf/ e então para prompts/
+    # agents/agent_service.py -> maf/ -> maf/prompts/
+    base_path = Path(__file__).parent.parent  # Volta para maf/
+    prompt_path = base_path / "prompts" / filename
 
     if prompt_path.exists():
         with open(prompt_path, "r", encoding="utf-8") as f:
@@ -63,7 +65,7 @@ def create_supervisor_agent(chat_client: AzureOpenAIChatClient):
     Args:
         chat_client: Cliente Azure OpenAI Chat
     """
-    prompt = load_prompt("orquestrador.md", subfolder="groupchat")
+    prompt = load_prompt("orquestrador.md")
 
     return chat_client.as_agent(
         name="Agent_Orquestrador",
@@ -73,7 +75,7 @@ def create_supervisor_agent(chat_client: AzureOpenAIChatClient):
 
 def create_ssma_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente especializado em SSMA"""
-    prompt = load_prompt("ssma.md", subfolder="groupchat")
+    prompt = load_prompt("ssma.md")
     # Índice fixo para SSMA
     index_name = "ragssma"
     search_ssma_tool = create_search_tool(
@@ -92,7 +94,7 @@ def create_ssma_agent(chat_client: AzureOpenAIChatClient):
 
 def create_esg_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente especializado em Sustentabilidade"""
-    prompt = load_prompt("esg.md", subfolder="groupchat")
+    prompt = load_prompt("esg.md")
     # Índice fixo para ESG
     index_name = "ragsustentabilidade"
     search_esg_tool = create_search_tool(
@@ -111,7 +113,7 @@ def create_esg_agent(chat_client: AzureOpenAIChatClient):
 
 def create_juridico_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente especializado em Jurídico"""
-    prompt = load_prompt("juridico.md", subfolder="groupchat")
+    prompt = load_prompt("juridico.md")
     # Índice fixo para Jurídico
     index_name = "ragjuridico"
 
@@ -132,7 +134,7 @@ def create_juridico_agent(chat_client: AzureOpenAIChatClient):
 
 def create_snow_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente especializado em SNOW (ServiceNow)"""
-    prompt = load_prompt("snow.md", subfolder="groupchat")
+    prompt = load_prompt("snow.md")
     return chat_client.as_agent(
         name="Agente_SNOW",
         instructions=prompt,
@@ -141,7 +143,7 @@ def create_snow_agent(chat_client: AzureOpenAIChatClient):
 
 def create_gmo_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente especializado em GMO"""
-    prompt = load_prompt("gmo.md", subfolder="groupchat")
+    prompt = load_prompt("gmo.md")
     # Índice fixo para GMO
     index_name = "raggmo"
     search_gmo_tool = create_search_tool(
@@ -160,7 +162,7 @@ def create_gmo_agent(chat_client: AzureOpenAIChatClient):
 
 def create_geral_agent(chat_client: AzureOpenAIChatClient):
     """Cria o agente Ultra para responder sobre capacidades do sistema"""
-    prompt = load_prompt("ultra.md", subfolder="groupchat")
+    prompt = load_prompt("ultra.md")
     return chat_client.as_agent(
         name="Agent_Ultra",
         instructions=prompt,

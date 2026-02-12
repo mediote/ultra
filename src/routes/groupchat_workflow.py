@@ -20,7 +20,10 @@ from src.schemas.schemas import (
     WorkflowRequest,
     WorkflowResponse,
 )
-from src.services.groupchat_service import groupchat_service
+from src.maf.workflows.group_chat.groupchat_service import (
+    groupchat_workflow,
+    groupchat_workflow_stream,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -313,17 +316,22 @@ async def run_workflow(
         WorkflowResponse com role, author_name, text e thread_id
     """
     try:
+        # Usa user_id como thread_id se não fornecido
+        # Isso garante que cada usuário tenha sua própria conversa isolada
+        user_id = auth.get("user_id", "unknown")
+        thread_id = request.thread_id or f"user_{user_id}"
+        
         logger.info(
             f"Recebida requisição de {auth.get('user_name', 'unknown')} "
-            f"(método: {auth.get('auth_method', 'unknown')}): "
+            f"(user_id: {user_id}, método: {auth.get('auth_method', 'unknown')}): "
             f"message='{request.message[:MESSAGE_PREVIEW_LENGTH]}...', "
-            f"thread_id={request.thread_id}"
+            f"thread_id={thread_id}"
         )
 
         conversation, thread_id, usage_dict, search_results = (
-            await groupchat_service.run_workflow(
+            await groupchat_workflow.run_workflow(
                 request.message,
-                thread_id=request.thread_id,
+                thread_id=thread_id,
             )
         )
 
@@ -437,12 +445,17 @@ async def run_workflow_stream(
     Returns:
         StreamingResponse com eventos SSE
     """
+    # Usa user_id como thread_id se não fornecido
+    # Isso garante que cada usuário tenha sua própria conversa isolada
+    user_id = auth.get("user_id", "unknown")
+    thread_id = request.thread_id or f"user_{user_id}"
+    
     logger.info(
         f"Recebida requisição de streaming de "
         f"{auth.get('user_name', 'unknown')} "
-        f"(método: {auth.get('auth_method', 'unknown')}): "
+        f"(user_id: {user_id}, método: {auth.get('auth_method', 'unknown')}): "
         f"message='{request.message[:MESSAGE_PREVIEW_LENGTH]}...', "
-        f"thread_id={request.thread_id}"
+        f"thread_id={thread_id}"
     )
 
     async def event_generator():
@@ -453,9 +466,9 @@ async def run_workflow_stream(
             Strings formatadas como eventos SSE (event: <type>\ndata: <json>\n\n).
         """
         try:
-            async for event in groupchat_service.stream_workflow(
+            async for event in groupchat_workflow_stream.stream_workflow(
                 request.message,
-                thread_id=request.thread_id,
+                thread_id=thread_id,
             ):
                 event_type = event.get("event", "")
                 event_data = event.get("data", {})

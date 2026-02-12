@@ -7,7 +7,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.routes import workflow
+from src.routes import groupchat_workflow
 
 # Configura logging
 logging.basicConfig(
@@ -100,4 +100,4 @@ async def health_check():
 
 
 # Registra as rotas
-app.include_router(workflow.router)
+app.include_router(groupchat_workflow.router)
