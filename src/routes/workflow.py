@@ -295,9 +295,37 @@ async def run_workflow(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Erro ao comunicar com o serviço de IA: {str(e)}",
         ) from e
+    except ValueError as e:
+        # Erro específico do agent_framework sobre next_speaker
+        error_msg = str(e)
+        if "next_speaker" in error_msg.lower():
+            logger.error(
+                f"Erro de validação NEXT_SPEAKER: {error_msg}. "
+                "O supervisor (Agent_Orquestrador) deve sempre retornar "
+                "NEXT_SPEAKER: [agente] ou NEXT_SPEAKER: TERMINATE"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=(
+                    "Erro na execução do workflow: o supervisor não retornou "
+                    "NEXT_SPEAKER corretamente. Verifique os logs do servidor."
+                ),
+            ) from e
+        raise
     except Exception as e:  # pylint: disable=broad-exception-caught
-        logger.error(f"Erro inesperado ao executar workflow: {str(e)}")
+        error_msg = str(e)
+        logger.error(
+            f"Erro inesperado ao executar workflow: {error_msg}",
+            exc_info=True,
+        )
+        # Mensagem mais amigável para o usuário
+        user_message = "Erro interno ao executar workflow."
+        if "next_speaker" in error_msg.lower():
+            user_message = (
+                "Erro na execução do workflow: o supervisor não retornou "
+                "NEXT_SPEAKER corretamente. Tente novamente."
+            )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erro interno ao executar workflow: {str(e)}",
+            detail=f"{user_message}: {error_msg}",
         ) from e

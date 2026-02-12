@@ -108,7 +108,22 @@ class GroupChatService:
         clear_search_results()
 
         # Executa o workflow com streaming para capturar eventos intermediários
-        stream = workflow.run(user_query, stream=True)
+        try:
+            stream = workflow.run(user_query, stream=True)
+        except Exception as e:
+            error_msg = str(e)
+            logger.error(
+                f"Erro ao iniciar workflow: {error_msg}. "
+                f"Query: {user_query[:100]}..."
+            )
+            # Se o erro é sobre next_speaker, fornece contexto adicional
+            if "next_speaker" in error_msg.lower():
+                logger.error(
+                    "Erro relacionado a NEXT_SPEAKER - o supervisor pode não estar "
+                    "retornando NEXT_SPEAKER corretamente. Verifique o prompt do orquestrador."
+                )
+            raise
+
         async for event in stream:
             event_type = getattr(event, "type", None)
             event_data = getattr(event, "data", None)
@@ -161,6 +176,16 @@ class GroupChatService:
                 # Evento final: contém a conversa completa
                 if isinstance(event_data, list):
                     conversation = cast(List[Message], event_data)
+                    logger.info(
+                        f"Workflow concluído. Total de mensagens: {len(conversation)}"
+                    )
+            
+            # Log de eventos para debug
+            if event_type in ("error", "exception"):
+                logger.error(
+                    f"Evento de erro no workflow: type={event_type}, "
+                    f"executor_id={executor_id}, data={event_data}"
+                )
 
         # Converte UsageDetails acumulado para dict
         usage_dict: Dict[str, int] = {}
