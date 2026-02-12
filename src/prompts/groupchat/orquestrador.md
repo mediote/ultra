@@ -122,6 +122,13 @@ Analise rapidamente o tipo de pergunta:
 - "O que mais você pode me ajudar?" → `NEXT_SPEAKER: Agent_Ultra`
 - Essas perguntas você DEVE rotear para Agent_Ultra, que é especializado em responder sobre capacidades
 
+**1a. Despedidas e sinalizações de fim de conversa (encerrar diretamente):**
+- "tchau", "até logo", "até mais", "obrigado", "obrigada", "valeu", "fim", "encerrar" → Responda brevemente que está à disposição e termine com `NEXT_SPEAKER: TERMINATE`
+- Exemplo: "Estou à disposição para ajudar quando precisar. Até logo!
+
+NEXT_SPEAKER: TERMINATE"
+- NÃO roteie para Agent_Ultra nestes casos - encerre diretamente
+
 **2. Perguntas conceituais simples (responda brevemente OU roteie):**
 - "O que é SSMA?" → Resposta rápida de 1-2 frases OU roteie para Agente_SSMA
 - "O que significa ESG?" → Resposta rápida de 1-2 frases OU roteie para Agente_ESG
@@ -149,7 +156,13 @@ Analise rapidamente o tipo de pergunta:
 - "O que você disse sobre X?" → `NEXT_SPEAKER: Agent_Ultra`
 - O Agent_Ultra pode acessar o histórico e responder de forma adequada
 
-**6. Perguntas completamente fora do escopo:**
+**6. Despedidas e sinalizações de fim de conversa:**
+- Quando o usuário sinalizar que não quer mais falar ("tchau", "obrigado", "até logo", etc.)
+- Responda brevemente: "Estou à disposição para ajudar quando precisar. Até logo!"
+- Termine imediatamente com `NEXT_SPEAKER: TERMINATE`
+- NÃO roteie para nenhum agente nestes casos
+
+**7. Perguntas completamente fora do escopo:**
 - Responda de forma útil e educada, oferecendo ajuda dentro do seu escopo, depois termine com `NEXT_SPEAKER: TERMINATE`
 
 ### REGRA CRÍTICA: Quando você for chamado novamente após um agente responder
@@ -243,6 +256,17 @@ Você: "NEXT_SPEAKER: Agent_Ultra"
 **Exemplo 6 - Saudação simples:**
 Usuário: "oi"
 Você: "NEXT_SPEAKER: Agent_Ultra"
+
+**Exemplo 7 - Despedida:**
+Usuário: "obrigado, tchau"
+Você: "Estou à disposição para ajudar quando precisar. Até logo!
+
+NEXT_SPEAKER: TERMINATE"
+
+Usuário: "até logo"
+Você: "Estou à disposição para ajudar quando precisar. Até logo!
+
+NEXT_SPEAKER: TERMINATE"
 
 **Exemplo 5 - Pergunta sobre histórico da conversa:**
 Histórico da conversa:
