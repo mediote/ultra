@@ -1,11 +1,17 @@
 """
-Rotas de orquestração de workflows
+Rotas de orquestração de workflows.
+
+Este módulo define os endpoints para execução de workflows de agentes,
+incluindo execução síncrona e streaming via Server-Sent Events (SSE).
 """
 
+import json
 import logging
+from typing import Optional
 
 from agent_framework.exceptions import ServiceResponseException
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
 
 from src.core.auth import require_auth
 from src.schemas.schemas import (
@@ -18,10 +24,127 @@ from src.services.groupchat_service import groupchat_service
 
 logger = logging.getLogger(__name__)
 
+# Constantes
+SNIPPET_MAX_LENGTH = 200
+MESSAGE_PREVIEW_LENGTH = 50
+SSE_MEDIA_TYPE = "text/event-stream"
+ORCHESTRATOR_NAME = "Agent_Orquestrador"
+
+# Mensagens de erro padronizadas
+ERROR_EMPTY_CONVERSATION = (
+    "O workflow não retornou nenhuma mensagem. "
+    "Verifique os logs do servidor para mais detalhes. "
+    "Possíveis causas: erro na execução do agente ou timeout."
+)
+ERROR_NEXT_SPEAKER = (
+    "Erro na execução do workflow: o supervisor não retornou "
+    "NEXT_SPEAKER corretamente. Verifique os logs do servidor."
+)
+ERROR_SERVICE_UNAVAILABLE = "Erro ao comunicar com o serviço de IA: {error}"
+
+# Router FastAPI
 router = APIRouter(prefix="/workflow", tags=["workflow"])
 
 
-def _build_citations_from_search_results(search_results: list[dict]) -> list[dict]:
+def _build_usage_info(usage_dict: Optional[dict]) -> Optional[UsageInfo]:
+    """
+    Constrói objeto UsageInfo a partir do dicionário de uso retornado pelo workflow.
+
+    Args:
+        usage_dict: Dicionário com informações de uso de tokens.
+
+    Returns:
+        Objeto UsageInfo ou None se não houver dados de uso válidos.
+    """
+    if not usage_dict:
+        return None
+
+    input_tokens = int(usage_dict.get("input_token_count", 0) or 0)
+    output_tokens = int(usage_dict.get("output_token_count", 0) or 0)
+    total_tokens = int(usage_dict.get("total_token_count", 0) or 0)
+
+    # Se total_token_count não veio, calcula
+    if total_tokens == 0 and (input_tokens > 0 or output_tokens > 0):
+        total_tokens = input_tokens + output_tokens
+
+    logger.info(
+        f"Usage dict recebido: {usage_dict} -> "
+        f"prompt={input_tokens}, completion={output_tokens}, "
+        f"total={total_tokens}"
+    )
+
+    if input_tokens > 0 or output_tokens > 0:
+        return UsageInfo(
+            prompt_tokens=input_tokens,
+            completion_tokens=output_tokens,
+            total_tokens=total_tokens,
+        )
+
+    return None
+
+
+def _build_annotation_list(citations: list[dict]) -> Optional[list[AnnotationInfo]]:
+    """
+    Constrói lista de AnnotationInfo a partir de citações.
+
+    Args:
+        citations: Lista de dicionários com informações de citações.
+
+    Returns:
+        Lista de AnnotationInfo ou None se não houver citações.
+    """
+    if not citations:
+        return None
+    return [AnnotationInfo(**citation) for citation in citations]
+
+
+def _handle_workflow_error(error: Exception) -> HTTPException:
+    """
+    Trata erros do workflow e retorna HTTPException apropriado.
+
+    Args:
+        error: Exceção capturada durante a execução do workflow.
+
+    Returns:
+        HTTPException com status code e mensagem apropriados.
+    """
+    error_msg = str(error)
+
+    # Erro específico do serviço Azure OpenAI
+    if isinstance(error, ServiceResponseException):
+        logger.error(f"Erro do serviço Azure OpenAI: {error_msg}")
+        return HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=ERROR_SERVICE_UNAVAILABLE.format(error=error_msg),
+        )
+
+    # Erro de validação NEXT_SPEAKER
+    if isinstance(error, ValueError) and "next_speaker" in error_msg.lower():
+        logger.error(
+            f"Erro de validação NEXT_SPEAKER: {error_msg}. "
+            f"O supervisor ({ORCHESTRATOR_NAME}) deve sempre retornar "
+            "NEXT_SPEAKER: [agente] ou NEXT_SPEAKER: TERMINATE"
+        )
+        return HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=ERROR_NEXT_SPEAKER,
+        )
+
+    # Erro genérico
+    logger.error(f"Erro inesperado ao executar workflow: {error_msg}", exc_info=True)
+    user_message = "Erro interno ao executar workflow."
+    if "next_speaker" in error_msg.lower():
+        user_message = ERROR_NEXT_SPEAKER.replace("Verifique os logs do servidor.", "Tente novamente.")
+
+    return HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail=f"{user_message}: {error_msg}",
+    )
+
+
+def _build_citations_from_search_results(
+    search_results: list[dict],
+) -> list[dict]:
     """
     Constrói citações a partir dos resultados de busca coletados pela search tool.
 
@@ -29,8 +152,13 @@ def _build_citations_from_search_results(search_results: list[dict]) -> list[dic
     durante a execução do workflow, garantindo que sempre temos acesso
     aos resultados independente da versão do agent_framework.
 
+    Args:
+        search_results: Lista de dicionários com resultados de busca contendo
+            'title' e 'content'.
+
     Returns:
-        Lista de dicts com informações das citações (deduplicado por título)
+        Lista de dicionários com informações das citações (deduplicado por título).
+        Cada citação contém: type, title, url, file_id, snippet, start_index, end_index.
     """
     citations = []
     seen_titles = set()
@@ -47,9 +175,11 @@ def _build_citations_from_search_results(search_results: list[dict]) -> list[dic
 
         seen_titles.add(title)
 
-        # Cria um snippet do conteúdo (primeiros 200 caracteres)
+        # Cria um snippet do conteúdo (primeiros N caracteres)
         snippet = (
-            content_text[:200] + "..." if len(content_text) > 200 else content_text
+            content_text[:SNIPPET_MAX_LENGTH] + "..."
+            if len(content_text) > SNIPPET_MAX_LENGTH
+            else content_text
         )
 
         citations.append(
@@ -72,30 +202,34 @@ def _build_citations_from_search_results(search_results: list[dict]) -> list[dic
     return citations
 
 
-def _get_agent_response(conversation, citations: list[dict] = None):
+def _get_agent_response(
+    conversation: list,
+    citations: Optional[list[dict]] = None,
+) -> Optional[dict]:
     """
-    Extrai a resposta completa do agente especializado.
-    Prioriza agentes especializados, mas retorna Agent_Orquestrador
-    se não houver outro agente.
+    Extrai a resposta completa do agente especializado da conversa.
+
+    Prioriza respostas de agentes especializados sobre o Agent_Orquestrador.
+    Retorna o Agent_Orquestrador apenas como fallback se não houver outro agente.
 
     Args:
-        conversation: Lista de mensagens do workflow
-        citations: Lista de citações já extraídas dos search results
+        conversation: Lista de mensagens do workflow.
+        citations: Lista de citações já extraídas dos search results.
 
     Returns:
-        Dict com role, author_name, text e annotations, ou None se não encontrar
+        Dicionário com 'role', 'author_name', 'text' e 'annotations',
+        ou None se não encontrar resposta válida.
     """
     if not conversation:
         logger.warning("Conversa vazia recebida")
         return None
 
     citations = citations or []
-
     logger.debug(f"Total de mensagens na conversa: {len(conversation)}")
 
     # Primeiro, tenta encontrar resposta de agente especializado
     # (não Agent_Orquestrador)
-    specialized_agent_response = None
+    specialized_agent_response: Optional[dict] = None
 
     for msg in reversed(conversation):
         role = str(getattr(msg, "role", ""))
@@ -111,13 +245,13 @@ def _get_agent_response(conversation, citations: list[dict] = None):
             continue
 
         # Ignora mensagens de terminação do Agent_Orquestrador
-        if author_name == "Agent_Orquestrador" and (
+        if author_name == ORCHESTRATOR_NAME and (
             "terminated" in text.lower() or "terminate" in text.lower()
         ):
             continue
 
         # Se não é Agent_Orquestrador, é um agente especializado ou geral
-        if author_name != "Agent_Orquestrador":
+        if author_name != ORCHESTRATOR_NAME:
             logger.info(
                 f"Resposta do agente: {author_name}, citações: {len(citations)}"
             )
@@ -130,7 +264,7 @@ def _get_agent_response(conversation, citations: list[dict] = None):
 
         # Se é Agent_Orquestrador e ainda não encontrou agente especializado,
         # guarda como fallback
-        if author_name == "Agent_Orquestrador" and specialized_agent_response is None:
+        if author_name == ORCHESTRATOR_NAME and specialized_agent_response is None:
             specialized_agent_response = {
                 "role": role,
                 "author_name": author_name,
@@ -182,7 +316,7 @@ async def run_workflow(
         logger.info(
             f"Recebida requisição de {auth.get('user_name', 'unknown')} "
             f"(método: {auth.get('auth_method', 'unknown')}): "
-            f"message='{request.message[:50]}...', "
+            f"message='{request.message[:MESSAGE_PREVIEW_LENGTH]}...', "
             f"thread_id={request.thread_id}"
         )
 
@@ -202,29 +336,8 @@ async def run_workflow(
         # Constrói citações a partir dos resultados de busca coletados
         citations = _build_citations_from_search_results(search_results)
 
-        # Build usage info from collected token data
-        usage_info = None
-        if usage_dict:
-            input_tokens = int(usage_dict.get("input_token_count", 0) or 0)
-            output_tokens = int(usage_dict.get("output_token_count", 0) or 0)
-            total_tokens = int(usage_dict.get("total_token_count", 0) or 0)
-
-            # Se total_token_count não veio, calcula
-            if total_tokens == 0 and (input_tokens > 0 or output_tokens > 0):
-                total_tokens = input_tokens + output_tokens
-
-            logger.info(
-                f"Usage dict recebido: {usage_dict} -> "
-                f"prompt={input_tokens}, completion={output_tokens}, "
-                f"total={total_tokens}"
-            )
-
-            if input_tokens > 0 or output_tokens > 0:
-                usage_info = UsageInfo(
-                    prompt_tokens=input_tokens,
-                    completion_tokens=output_tokens,
-                    total_tokens=total_tokens,
-                )
+        # Constrói informações de uso de tokens
+        usage_info = _build_usage_info(usage_dict)
 
         # Extrai a resposta completa do agente especializado
         agent_response = _get_agent_response(conversation, citations=citations)
@@ -244,11 +357,7 @@ async def run_workflow(
                 )
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=(
-                        "O workflow não retornou nenhuma mensagem. "
-                        "Verifique os logs do servidor para mais detalhes. "
-                        "Possíveis causas: erro na execução do agente ou timeout."
-                    ),
+                    detail=ERROR_EMPTY_CONVERSATION,
                 )
 
             # Tenta retornar a última mensagem da conversa como fallback
@@ -257,7 +366,7 @@ async def run_workflow(
                 f"Usando última mensagem como fallback: "
                 f"role={getattr(last_msg, 'role', 'unknown')}, "
                 f"author={getattr(last_msg, 'author_name', None)}, "
-                f"text_preview={str(getattr(last_msg, 'text', ''))[:100]}"
+                f"text_preview={str(getattr(last_msg, 'text', ''))[:MESSAGE_PREVIEW_LENGTH * 2]}"
             )
 
             # Retorna a última mensagem mesmo que seja do Agent_Orquestrador ou tool
@@ -269,16 +378,12 @@ async def run_workflow(
                 ),
                 thread_id=thread_id,
                 usage=usage_info,
-                annotations=(
-                    [AnnotationInfo(**a) for a in citations] if citations else None
-                ),
+                annotations=_build_annotation_list(citations),
             )
 
-        # Build annotation list from agent response
+        # Constrói lista de anotações a partir da resposta do agente
         raw_annotations = agent_response.get("annotations", [])
-        annotation_list = (
-            [AnnotationInfo(**a) for a in raw_annotations] if raw_annotations else None
-        )
+        annotation_list = _build_annotation_list(raw_annotations) if raw_annotations else None
 
         return WorkflowResponse(
             role=agent_response["role"],
@@ -289,43 +394,97 @@ async def run_workflow(
             annotations=annotation_list,
         )
 
-    except ServiceResponseException as e:
-        logger.error(f"Erro do serviço Azure OpenAI: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Erro ao comunicar com o serviço de IA: {str(e)}",
-        ) from e
-    except ValueError as e:
-        # Erro específico do agent_framework sobre next_speaker
-        error_msg = str(e)
-        if "next_speaker" in error_msg.lower():
+    except (ServiceResponseException, ValueError, Exception) as e:  # pylint: disable=broad-exception-caught
+        raise _handle_workflow_error(e) from e
+
+
+@router.post(
+    "/run/stream",
+    summary="Executar workflow com streaming SSE",
+    description="""
+    Executa o workflow de orquestração de agentes com streaming via Server-Sent Events (SSE).
+    O texto da resposta é enviado em tempo real conforme é gerado pelos agentes.
+
+    **Eventos SSE retornados:**
+    - `thread_id` — ID da thread para continuar a conversa
+    - `author` — Nome do agente especializado que está respondendo
+    - `chunk` — Chunk de texto da resposta (recebido múltiplas vezes)
+    - `annotations` — Citações/referências dos documentos consultados
+    - `usage` — Informações de uso de tokens
+    - `done` — Indica que o streaming foi concluído
+    - `error` — Indica um erro durante a execução
+
+    **Formato dos eventos:**
+    ```
+    event: chunk
+    data: {"text": "trecho da resposta..."}
+    ```
+
+    **Conversas Multi-turn**: Use o `thread_id` do evento `thread_id` para continuar conversas.
+    """,
+)
+async def run_workflow_stream(
+    request: WorkflowRequest,
+    auth: dict = require_auth(),
+):
+    """
+    Executa o workflow com streaming SSE em tempo real.
+
+    Args:
+        request: Requisição contendo a mensagem do usuário e opcionalmente thread_id
+        auth: Informações de autenticação (injetado automaticamente)
+
+    Returns:
+        StreamingResponse com eventos SSE
+    """
+    logger.info(
+        f"Recebida requisição de streaming de "
+        f"{auth.get('user_name', 'unknown')} "
+        f"(método: {auth.get('auth_method', 'unknown')}): "
+        f"message='{request.message[:MESSAGE_PREVIEW_LENGTH]}...', "
+        f"thread_id={request.thread_id}"
+    )
+
+    async def event_generator():
+        """
+        Gera eventos SSE para streaming da resposta do workflow.
+
+        Yields:
+            Strings formatadas como eventos SSE (event: <type>\ndata: <json>\n\n).
+        """
+        try:
+            async for event in groupchat_service.stream_workflow(
+                request.message,
+                thread_id=request.thread_id,
+            ):
+                event_type = event.get("event", "")
+                event_data = event.get("data", {})
+                data_json = json.dumps(event_data, ensure_ascii=False)
+                yield f"event: {event_type}\ndata: {data_json}\n\n"
+        except ServiceResponseException as e:
+            logger.error(f"Erro do serviço Azure OpenAI no streaming: {e}")
+            error_data = json.dumps(
+                {"message": ERROR_SERVICE_UNAVAILABLE.format(error=str(e))},
+                ensure_ascii=False,
+            )
+            yield f"event: error\ndata: {error_data}\n\n"
+            yield "event: done\ndata: {}\n\n"
+        except Exception as e:  # pylint: disable=broad-exception-caught
             logger.error(
-                f"Erro de validação NEXT_SPEAKER: {error_msg}. "
-                "O supervisor (Agent_Orquestrador) deve sempre retornar "
-                "NEXT_SPEAKER: [agente] ou NEXT_SPEAKER: TERMINATE"
+                f"Erro inesperado no streaming: {str(e)}", exc_info=True
             )
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=(
-                    "Erro na execução do workflow: o supervisor não retornou "
-                    "NEXT_SPEAKER corretamente. Verifique os logs do servidor."
-                ),
-            ) from e
-        raise
-    except Exception as e:  # pylint: disable=broad-exception-caught
-        error_msg = str(e)
-        logger.error(
-            f"Erro inesperado ao executar workflow: {error_msg}",
-            exc_info=True,
-        )
-        # Mensagem mais amigável para o usuário
-        user_message = "Erro interno ao executar workflow."
-        if "next_speaker" in error_msg.lower():
-            user_message = (
-                "Erro na execução do workflow: o supervisor não retornou "
-                "NEXT_SPEAKER corretamente. Tente novamente."
+            error_data = json.dumps(
+                {"message": str(e)}, ensure_ascii=False
             )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"{user_message}: {error_msg}",
-        ) from e
+            yield f"event: error\ndata: {error_data}\n\n"
+            yield "event: done\ndata: {}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type=SSE_MEDIA_TYPE,
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
