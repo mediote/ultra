@@ -29,5 +29,7 @@ use_parentheses = true
 ensure_newline_before_comments = true
 skip_glob = ["*/migrations/*", "*/venv/*", "*/.venv/*"]
 
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+
 # Configurações do Pylint estão em .pylintrc
-# O pyproject.toml é usado apenas para Black e isort
