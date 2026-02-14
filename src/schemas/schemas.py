@@ -123,6 +123,10 @@ class WorkflowResponse(BaseModel):
         None,
         description="Citações/referências dos documentos consultados pelo agente",
     )
+    html_content: Optional[str] = Field(
+        None,
+        description="Conteúdo HTML para renderização (ex: gráficos Plotly)",
+    )
 
     model_config = {
         "json_schema_extra": {

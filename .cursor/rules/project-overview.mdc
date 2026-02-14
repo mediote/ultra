@@ -1,0 +1,56 @@
+---
+description: Visão geral do projeto Hub de Demandas - arquitetura, stack e convenções
+alwaysApply: true
+---
+
+# Hub de Demandas - Agent
+
+Sistema de agente único com Azure OpenAI SDK, Rules + Skills dinâmicas e Tools com function calling.
+
+## Stack
+
+- **Runtime**: Python 3.12, FastAPI, Uvicorn
+- **AI**: Azure OpenAI SDK (AsyncAzureOpenAI)
+- **RAG**: Azure AI Search (lexical search)
+- **Dados**: Databricks SQL Warehouse
+- **Auth**: API Key + JWT Entra ID
+- **Infra**: Docker, Azure Container Apps
+
+## Estrutura
+
+```
+src/
+├── core/           # Settings (Pydantic), Auth (API Key + JWT)
+├── agent/          # Runtime do agente único
+│   ├── rules/      # Prompt base
+│   ├── skills/     # Skills por domínio
+│   ├── tools/      # Ferramentas OpenAI function-calling
+│   ├── client.py   # AsyncAzureOpenAI factory
+│   ├── skill_router.py
+│   └── agent.py
+├── routes/         # FastAPI routers
+├── schemas/        # Pydantic request/response
+└── utils/          # DevUI, helpers
+```
+
+## Agentes
+
+| Agente | Função | Tools |
+|--------|--------|-------|
+| Ultra (agente único) | Orquestra resposta e usa skills dinamicamente | ragssma, ragsustentabilidade, ragjuridico, raggmo, query_databricks_sql, create_plotly_chart |
+
+## Fluxo de Execução
+
+1. Request chega em `/workflow/run/stream` ou `/workflow/run`
+2. `AgentRuntime` classifica skill (`skill_router.py`)
+3. Monta prompt: `rules/base.md` + `skills/*.md` relevantes
+4. Executa function calling nas tools permitidas
+5. Response retorna via SSE (stream) ou JSON (run)
+
+## Convenções
+
+- Configs via `get_settings()` (singleton com `@lru_cache`)
+- Auth via `require_auth()` dependency
+- Estado async-safe via `ContextVar` (nunca globals mutáveis)
+- Regras e skills em Markdown, carregadas dinamicamente
+- Tools no formato OpenAI function definitions

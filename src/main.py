@@ -4,15 +4,35 @@ Aplicação FastAPI principal
 
 import logging
 
+from agent_framework.observability import configure_otel_providers
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.routes import groupchat_workflow
+from src.core.settings import get_settings
+from src.routes import agent_workflow
 
 # Configura logging
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
+logger = logging.getLogger(__name__)
+
+
+def _configure_observability() -> None:
+    """Configura observabilidade do MAF quando habilitada por variáveis de ambiente."""
+    settings = get_settings()
+    enabled_values = {"true", "1", "yes", "on", "enabled"}
+    enabled = str(settings.enable_otel or "").strip().lower() in enabled_values or str(
+        settings.enable_instrumentation or ""
+    ).strip().lower() in enabled_values
+    if not enabled:
+        return
+
+    configure_otel_providers()
+    logger.info("OpenTelemetry do Agent Framework habilitado")
+
+
+_configure_observability()
 
 # Cria a aplicação FastAPI
 app = FastAPI(
@@ -22,9 +42,9 @@ app = FastAPI(
 
     ## Funcionalidades
 
-    * **Workflow de Orquestração**: Sistema de Agent_Orquestrador que roteia perguntas para agentes especializados
-    * **Agentes Especializados**: SSMA, ESG, Jurídico, SNOW e GMO
-    * **RAG (Retrieval-Augmented Generation)**: Agentes SSMA, ESG, Jurídico e GMO consultam base de conhecimento corporativa
+    * **Agente Único com Skills Dinâmicas**: Classificação por domínio e carregamento de skills em tempo de execução
+    * **Domínios Especializados**: SSMA, ESG, Jurídico, SNOW, GMO e Volume/Margem
+    * **RAG (Retrieval-Augmented Generation)**: Integração com Azure AI Search por domínio
     * **Conversas Multi-turn**: Suporte a conversas contínuas através de threads
 
     ## Autenticação
@@ -42,12 +62,13 @@ app = FastAPI(
 
     ## Agentes Disponíveis
 
-    * **Agent_Orquestrador**: Orquestrador que direciona perguntas
-    * **SSMA**: Segurança, Saúde e Meio Ambiente (com RAG)
-    * **ESG**: Environmental, Social and Governance (com RAG)
-    * **Jurídico**: Questões legais e contratuais (com RAG)
+    * **Ultra**: Agente principal com roteamento por skill
+    * **SSMA**: Segurança, Saúde e Meio Ambiente (RAG)
+    * **ESG**: Environmental, Social and Governance (RAG)
+    * **Jurídico**: Questões legais e contratuais (RAG)
     * **SNOW**: ServiceNow e processos de TI
-    * **GMO**: Gestão de Mudanças Organizacionais (com RAG)
+    * **GMO**: Gestão de Mudanças Organizacionais (RAG)
+    * **Volume/Margem**: Inteligência comercial (Databricks + Plotly)
     """,
     version="1.0.0",
     contact={
@@ -100,4 +121,4 @@ async def health_check():
 
 
 # Registra as rotas
-app.include_router(groupchat_workflow.router)
+app.include_router(agent_workflow.router)

@@ -1,0 +1,57 @@
+---
+description: Diretrizes para prompts dos agentes
+globs: src/agent/{rules,skills}/**/*.md
+alwaysApply: false
+---
+
+# Prompts dos Agentes
+
+## Localização
+
+Prompts ficam em:
+- `src/agent/rules/base.md` (sempre aplicado)
+- `src/agent/skills/*.md` (carregamento dinâmico por domínio)
+
+## Estrutura Recomendada
+
+```markdown
+# Nome do Agente
+
+## Identidade
+Quem você é e qual seu papel.
+
+## Escopo
+Quais temas você responde e quais NÃO responde.
+
+## Ferramentas
+Como e quando usar cada tool disponível.
+
+## Formato de Resposta
+Estrutura esperada da resposta (bullets, tabelas, etc).
+
+## Restrições
+O que nunca fazer (inventar dados, sair do escopo, etc).
+```
+
+## Regras
+
+- Escreva em português (idioma do projeto)
+- Seja específico sobre escopo (evita respostas fora do domínio)
+- Inclua exemplos quando o formato importa
+- Use "você" e imperativo para instruções
+- Mantenha prompts < 2000 tokens para performance
+
+## Regra Base
+
+`rules/base.md` deve cobrir:
+- identidade do assistente
+- limites de escopo
+- estilo de resposta
+- regras de segurança (não inventar dados)
+
+## Skills
+
+Cada skill em `skills/*.md` deve cobrir:
+- escopo do domínio
+- ferramentas permitidas
+- comportamento quando faltar evidência

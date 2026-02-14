@@ -3,10 +3,9 @@ azure-identity
 azure-ai-projects
 azure-monitor-opentelemetry
 azure-search-documents
-openai
+agent-framework --pre
 pydantic
 pydantic-settings
-agent-framework
 python-dotenv
 fastapi
 uvicorn[standard]
@@ -15,3 +14,6 @@ streamlit
 python-jose[cryptography]
 python-multipart
 httpx
+databricks-sql-connector
+plotly
+pandas

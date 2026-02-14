@@ -8,3 +8,5 @@
 pylint
 black
 isort
+pytest
+pytest-asyncio

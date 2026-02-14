@@ -1,0 +1,38 @@
+---
+description: Deploy, Docker e CI/CD
+globs: "{Dockerfile,docker-compose.yml,.azuredevops/**/*,deploy/**/*}"
+alwaysApply: false
+---
+
+# Deployment
+
+## Docker
+
+```bash
+# Dev local
+docker-compose up
+
+# Build manual
+docker build -t hubdemandas-agent .
+docker run -p 8000:8000 --env-file .env hubdemandas-agent
+```
+
+- Base: `python:3.12-slim`
+- User: `appuser` (non-root)
+- Health check: `GET /health`
+- Porta: 8000
+
+## CI/CD
+
+- Pipeline: `.azuredevops/azure-pipelines.yml`
+- Target: Azure Container Apps
+- Variáveis via Variable Groups (ambiente `dev`)
+
+## Endpoints
+
+| Endpoint | Método | Descrição |
+|----------|--------|-----------|
+| `/health` | GET | Health check |
+| `/docs` | GET | Swagger UI |
+| `/workflow/run` | POST | Execução síncrona |
+| `/workflow/run/stream` | POST | Execução SSE |
