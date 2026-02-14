@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 
 from src.agent.client import create_openai_client
+from src.agent.skill_loader import get_always_apply_rules, get_skill_content
 from src.agent.skill_router import classify
 from src.agent.tools import (
     clear_plotly_html,
@@ -33,18 +34,15 @@ class AgentRuntime:
         self.client = create_openai_client()
         self._agent_dir = Path(__file__).resolve().parent
 
-    def _load_markdown(self, relative_path: str) -> str:
-        content = (self._agent_dir / relative_path).read_text(encoding="utf-8")
-        return content.strip()
-
     def _build_system_prompt(self, skills: List[str]) -> str:
-        base = self._load_markdown("rules/base.md")
-        skill_blocks = []
+        base = get_skill_content("base") or ""
+        always = get_always_apply_rules()
+        parts = [base] if base else []
         for skill_name in skills:
-            skill_path = self._agent_dir / "skills" / f"{skill_name}.md"
-            if skill_path.exists():
-                skill_blocks.append(skill_path.read_text(encoding="utf-8").strip())
-        return "\n\n".join([base] + skill_blocks)
+            content = get_skill_content(skill_name)
+            if content:
+                parts.append(content)
+        return "\n\n".join(parts)
 
     async def _get_thread_history(self, thread_id: str) -> List[Dict[str, Any]]:
         async with self._lock:
@@ -112,9 +110,9 @@ class AgentRuntime:
         self, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]]
     ) -> Tuple[str, Dict[str, int]]:
         total_usage = {"input_token_count": 0, "output_token_count": 0, "total_token_count": 0}
-        max_turns = 6
+        max_turns = 12
 
-        for _ in range(max_turns):
+        for turn in range(max_turns):
             response = await self.client.chat.completions.create(
                 model=self.settings.azure_openai_deployment_name,
                 messages=messages,
@@ -158,6 +156,33 @@ class AgentRuntime:
                     }
                 )
 
+        # Última tentativa: forçar resposta sem tools para sintetizar o que já foi obtido
+        import logging
+
+        _logger = logging.getLogger(__name__)
+        try:
+            final_messages = messages + [
+                {
+                    "role": "user",
+                    "content": "IMPORTANTE: Não chame nenhuma ferramenta. Com base nos resultados já obtidos acima, forneça a resposta final ao usuário de forma objetiva. Resuma os dados e conclusões.",
+                }
+            ]
+            response = await self.client.chat.completions.create(
+                model=self.settings.azure_openai_deployment_name,
+                messages=final_messages,
+                tools=tools or None,
+                tool_choice="auto" if tools else None,
+            )
+            total_usage = self._sum_usage(total_usage, self._usage_as_dict(response.usage))
+            msg = response.choices[0].message
+            # Se mesmo assim veio tool_call, ignorar e extrair content
+            final = (msg.content or "").strip()
+            if final:
+                return final, total_usage
+            _logger.warning("Forced final turn returned empty content")
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            _logger.error("Forced final turn failed: %s", exc)
+
         return (
             "Não foi possível concluir a resposta após múltiplas chamadas de ferramenta.",
             total_usage,
@@ -180,6 +205,14 @@ class AgentRuntime:
         messages.append({"role": "user", "content": message})
 
         final_text, usage_dict = await self._run_with_tools(messages=messages, tools=tools)
+
+        # Se caiu no fallback de erro mas temos gráfico ou busca, usar mensagem amigável
+        fallback_msg = "Não foi possível concluir a resposta após múltiplas chamadas de ferramenta."
+        if final_text == fallback_msg:
+            if get_collected_plotly_html():
+                final_text = "A análise foi concluída. Segue o gráfico abaixo."
+            elif get_collected_search_results():
+                final_text = "A busca foi concluída. Seguem os resultados encontrados."
 
         await self._append_thread_messages(
             thread_id=thread_id,

@@ -1,115 +1,11 @@
 """
 Keyword-based skill router for the single-agent runtime.
+Uses skill_loader for dynamic SKILL_MAP and GENERAL_KEYWORDS.
 """
 
-from typing import Dict, List, Set, Tuple
+from typing import List, Set, Tuple
 
-SKILL_MAP: Dict[str, Dict[str, List[str]]] = {
-    "ssma": {
-        "keywords": [
-            "ssma",
-            "epi",
-            "epis",
-            "segurança",
-            "seguranca",
-            "acidente",
-            "incidente",
-            "norma",
-            "emergência",
-            "emergencia",
-            "treinamento",
-        ],
-        "tools": ["ragssma"],
-    },
-    "esg": {
-        "keywords": [
-            "esg",
-            "sustentabilidade",
-            "ambiental",
-            "social",
-            "governança",
-            "governanca",
-            "reciclagem",
-            "resíduos",
-            "residuos",
-        ],
-        "tools": ["ragsustentabilidade"],
-    },
-    "juridico": {
-        "keywords": [
-            "jurídico",
-            "juridico",
-            "legal",
-            "cláusula",
-            "clausula",
-            "contrato",
-            "conformidade",
-            "regulatório",
-            "regulatorio",
-        ],
-        "tools": ["ragjuridico"],
-    },
-    "snow": {
-        "keywords": [
-            "snow",
-            "servicenow",
-            "chamado",
-            "chamados",
-            "ti",
-            "incidente de ti",
-            "catálogo de serviços",
-            "catalogo de servicos",
-        ],
-        "tools": [],
-    },
-    "gmo": {
-        "keywords": [
-            "gmo",
-            "mudança",
-            "mudanca",
-            "mudanças organizacionais",
-            "mudancas organizacionais",
-            "transformação",
-            "transformacao",
-        ],
-        "tools": ["raggmo"],
-    },
-    "volume_margem": {
-        "keywords": [
-            "volume",
-            "margem",
-            "vendas",
-            "comercial",
-            "receita",
-            "databricks",
-            "gráfico",
-            "grafico",
-            "plotly",
-            "performance",
-            "clientes",
-            "market share",
-        ],
-        "tools": ["query_databricks_sql", "create_plotly_chart"],
-    },
-}
-
-GENERAL_KEYWORDS = [
-    "oi",
-    "olá",
-    "ola",
-    "bom dia",
-    "boa tarde",
-    "boa noite",
-    "obrigado",
-    "obrigada",
-    "tchau",
-    "capacidade",
-    "capacidades",
-    "como funciona",
-    "quem são os agentes",
-    "quem sao os agentes",
-    "hub de demandas",
-]
+from src.agent.skill_loader import get_general_keywords, get_skill_map
 
 
 def classify(message: str) -> Tuple[List[str], List[str]]:
@@ -120,10 +16,13 @@ def classify(message: str) -> Tuple[List[str], List[str]]:
     if not normalized:
         return ["general"], []
 
+    skill_map = get_skill_map()
+    general_keywords = get_general_keywords()
+
     matched_skills: List[str] = []
     matched_tools: Set[str] = set()
 
-    for skill_name, config in SKILL_MAP.items():
+    for skill_name, config in skill_map.items():
         for kw in config["keywords"]:
             if kw in normalized:
                 matched_skills.append(skill_name)
@@ -132,7 +31,7 @@ def classify(message: str) -> Tuple[List[str], List[str]]:
                 break
 
     if not matched_skills:
-        if any(kw in normalized for kw in GENERAL_KEYWORDS):
+        if any(kw in normalized for kw in general_keywords):
             return ["general"], []
         return ["general"], []
 

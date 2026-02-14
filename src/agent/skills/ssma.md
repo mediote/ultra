@@ -1,3 +1,10 @@
+---
+description: Segurança, saúde e meio ambiente
+keywords: ssma, epi, epis, segurança, seguranca, acidente, incidente, norma, emergência, emergencia, treinamento
+tools: ragssma
+alwaysApply: false
+---
+
 # Skill SSMA
 
 ## Escopo

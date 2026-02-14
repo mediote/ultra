@@ -1,3 +1,10 @@
+---
+description: Gestão de mudanças organizacionais
+keywords: gmo, mudança, mudanca, mudanças organizacionais, mudancas organizacionais, transformação, transformacao
+tools: raggmo
+alwaysApply: false
+---
+
 # Skill GMO
 
 ## Escopo

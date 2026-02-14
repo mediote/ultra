@@ -1,3 +1,10 @@
+---
+description: Contratos e conformidade jurídica
+keywords: jurídico, juridico, legal, cláusula, clausula, contrato, conformidade, regulatório, regulatorio
+tools: ragjuridico
+alwaysApply: false
+---
+
 # Skill Juridico
 
 ## Escopo

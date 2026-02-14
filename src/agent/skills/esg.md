@@ -1,3 +1,10 @@
+---
+description: Sustentabilidade e governança
+keywords: esg, sustentabilidade, ambiental, social, governança, governanca, reciclagem, resíduos, residuos
+tools: ragsustentabilidade
+alwaysApply: false
+---
+
 # Skill ESG
 
 ## Escopo

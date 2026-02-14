@@ -1,3 +1,10 @@
+---
+description: ServiceNow e processos de TI
+keywords: snow, servicenow, chamado, chamados, ti, incidente de ti, catálogo de serviços, catalogo de servicos
+tools:
+alwaysApply: false
+---
+
 # Skill SNOW
 
 ## Escopo

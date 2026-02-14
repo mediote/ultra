@@ -1,3 +1,10 @@
+---
+description: Saudações, capacidades e dúvidas gerais
+keywords: oi, olá, ola, bom dia, boa tarde, boa noite, obrigado, obrigada, tchau, capacidade, capacidades, como funciona, quem são os agentes, quem sao os agentes, hub de demandas
+tools:
+alwaysApply: false
+---
+
 # Skill Geral
 
 ## Quando usar

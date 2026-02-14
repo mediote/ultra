@@ -6,6 +6,7 @@ import json
 import logging
 from typing import Any, Callable, Dict, List
 
+from src.agent.skill_loader import get_skill_to_tools
 from src.agent.tools.charts import create_plotly_chart
 from src.agent.tools.databricks import query_databricks_sql
 from src.agent.tools.search import run_search_tool
@@ -77,7 +78,7 @@ TOOL_DEFINITIONS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "query_databricks_sql",
-            "description": "Executa query SQL read-only no Databricks.",
+            "description": "Executa query SQL read-only no Databricks. Retorna {success, rows: [{col: val, ...}], columns, row_count}. Use 'rows' para create_plotly_chart.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -92,14 +93,14 @@ TOOL_DEFINITIONS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "create_plotly_chart",
-            "description": "Cria grafico Plotly com base em dados tabulares.",
+            "description": "Cria grafico Plotly. OBRIGATORIO: passe em 'data' o campo 'rows' do resultado de query_databricks_sql (array de objetos). Use chart_type: bar para rankings, pie para proporcoes, line para series. x_column e y_column = nomes exatos das colunas em data.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "chart_type": {"type": "string"},
-                    "data": {"type": "array", "items": {"type": "object"}},
-                    "x_column": {"type": "string"},
-                    "y_column": {"type": "string"},
+                    "chart_type": {"type": "string", "description": "bar, line, pie, scatter, histogram ou box"},
+                    "data": {"type": "array", "items": {"type": "object"}, "description": "Array de objetos com os dados (ex: resultado da query SQL)"},
+                    "x_column": {"type": "string", "description": "Nome da coluna para eixo X ou categorias"},
+                    "y_column": {"type": "string", "description": "Nome da coluna para eixo Y ou valores"},
                     "title": {"type": "string"},
                     "x_label": {"type": "string"},
                     "y_label": {"type": "string"},
@@ -113,21 +114,11 @@ TOOL_DEFINITIONS: List[Dict[str, Any]] = [
     },
 ]
 
-SKILL_TO_TOOLS: Dict[str, List[str]] = {
-    "general": [],
-    "ssma": ["ragssma"],
-    "esg": ["ragsustentabilidade"],
-    "juridico": ["ragjuridico"],
-    "snow": [],
-    "gmo": ["raggmo"],
-    "volume_margem": ["query_databricks_sql", "create_plotly_chart"],
-}
-
-
 def get_tools_for_skills(skill_names: List[str]) -> List[Dict[str, Any]]:
+    skill_to_tools = get_skill_to_tools()
     allowed = set()
     for skill in skill_names:
-        for tool_name in SKILL_TO_TOOLS.get(skill, []):
+        for tool_name in skill_to_tools.get(skill, []):
             allowed.add(tool_name)
     return [tool for tool in TOOL_DEFINITIONS if tool["function"]["name"] in allowed]
 
@@ -141,9 +132,23 @@ def _run_databricks(args: Dict[str, Any]) -> Any:
 
 
 def _run_plotly(args: Dict[str, Any]) -> Any:
+    data = args.get("data")
+    chart_type = args.get("chart_type", "bar")
+    if data is None:
+        return {
+            "success": False,
+            "error": "Parametro 'data' obrigatorio. Passe o array de objetos retornado pela query_databricks_sql.",
+            "message": "E necessario passar os dados da query em 'data' para gerar o grafico.",
+        }
+    if not isinstance(data, list):
+        return {
+            "success": False,
+            "error": f"'data' deve ser um array de objetos, recebido: {type(data).__name__}",
+            "message": "O parametro data deve ser uma lista de objetos (ex: resultado da query SQL).",
+        }
     return create_plotly_chart(
-        chart_type=args["chart_type"],
-        data=args["data"],
+        chart_type=chart_type,
+        data=data,
         x_column=args.get("x_column"),
         y_column=args.get("y_column"),
         title=args.get("title"),
