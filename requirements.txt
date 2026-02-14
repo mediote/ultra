@@ -3,7 +3,7 @@ azure-identity
 azure-ai-projects
 azure-monitor-opentelemetry
 azure-search-documents
-openai
+agent-framework --pre
 pydantic
 pydantic-settings
 python-dotenv

@@ -69,7 +69,7 @@ def _load_skill_file(path: Path) -> Optional[Tuple[str, Dict[str, Any], str]]:
 def load_all_skills(agent_dir: Optional[Path] = None) -> Dict[str, Any]:
     """
     Scans rules/*.md and skills/*.md, parses frontmatter, builds SKILL_MAP and SKILL_TO_TOOLS.
-    Returns dict with keys: skill_map, skill_to_tools, always_apply_rules, contents.
+    Returns dict with keys: skill_map, skill_to_tools, contents.
     """
     if agent_dir is None:
         agent_dir = Path(__file__).resolve().parent
@@ -79,7 +79,6 @@ def load_all_skills(agent_dir: Optional[Path] = None) -> Dict[str, Any]:
 
     skill_map: Dict[str, Dict[str, List[str]]] = {}
     skill_to_tools: Dict[str, List[str]] = {}
-    always_apply_rules: List[str] = []
     contents: Dict[str, str] = {}
 
     for base_dir, prefix in [(rules_dir, "rules"), (skills_dir, "skills")]:
@@ -96,9 +95,6 @@ def load_all_skills(agent_dir: Optional[Path] = None) -> Dict[str, Any]:
             if prefix == "rules":
                 contents[name] = body
 
-            if meta.get("alwaysApply"):
-                always_apply_rules.append(name)
-
             keywords = meta.get("keywords", [])
             tools = meta.get("tools", [])
             if isinstance(tools, str):
@@ -111,7 +107,6 @@ def load_all_skills(agent_dir: Optional[Path] = None) -> Dict[str, Any]:
     return {
         "skill_map": skill_map,
         "skill_to_tools": skill_to_tools,
-        "always_apply_rules": always_apply_rules,
         "contents": contents,
     }
 
@@ -128,10 +123,6 @@ def get_skill_map() -> Dict[str, Dict[str, List[str]]]:
 
 def get_skill_to_tools() -> Dict[str, List[str]]:
     return _get_cached()["skill_to_tools"]
-
-
-def get_always_apply_rules() -> List[str]:
-    return _get_cached()["always_apply_rules"]
 
 
 def get_skill_content(skill_name: str, prefix: str = "skills") -> Optional[str]:
@@ -156,7 +147,3 @@ def get_general_keywords() -> List[str]:
     return general.get("keywords", [])
 
 
-def reload() -> None:
-    """Clears cache. Call after adding/editing skill files."""
-    if hasattr(_get_cached, "_cache"):
-        del _get_cached._cache

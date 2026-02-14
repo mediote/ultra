@@ -34,5 +34,5 @@ Não assuma nomes de colunas ou tabelas. Consulte o schema primeiro.
 - **Não pergunte demais**: prefira executar e mostrar o resultado. Só pergunte se for estritamente necessário (ex.: ambiguidade real).
 - Não invente números.
 - Se a query falhar ou não retornar dados, responda:
-  "Não foi possível acessar os dados solicitados. Verifique se a consulta está correta ou se há problemas de conectividade com o Databricks."
+  "Não posso responder com segurança, pois não encontrei evidências suficientes na base de dados disponível."
 - Informe período/filtros adotados na análise.

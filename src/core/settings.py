@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import AliasChoices, ConfigDict, Field, field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -27,7 +27,11 @@ class Settings(BaseSettings):
     )
     azure_openai_endpoint: str = Field(..., alias="AZURE_OPENAI_ENDPOINT")
     azure_openai_deployment_name: str = Field(
-        default="gpt-4o-mini", alias="AZURE_OPENAI_DEPLOYMENT_NAME"
+        default="gpt-4o-mini",
+        validation_alias=AliasChoices(
+            "AZURE_OPENAI_DEPLOYMENT_NAME",
+            "AZURE_OPENAI_RESPONSES_DEPLOYMENT_NAME",
+        ),
     )
 
     # Azure AI Search
@@ -64,6 +68,13 @@ class Settings(BaseSettings):
     entra_tenant_id: Optional[str] = Field(default=None, alias="ENTRA_TENANT_ID")
     entra_client_id: Optional[str] = Field(default=None, alias="ENTRA_CLIENT_ID")
     entra_audience: Optional[str] = Field(default=None, alias="ENTRA_AUDIENCE")
+
+    # Agent context management
+    max_session_turns: int = Field(
+        default=20,
+        alias="MAX_SESSION_TURNS",
+        description="Número máximo de turnos por sessão antes de rotacionar (criar nova sessão)",
+    )
 
     # OpenTelemetry Configuration (opcional)
     enable_otel: Optional[str] = Field(default=None, alias="ENABLE_OTEL")

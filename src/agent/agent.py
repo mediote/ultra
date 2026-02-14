@@ -1,42 +1,59 @@
 """
-Single-agent runtime using Azure OpenAI SDK directly.
+Single-agent runtime — orquestração de execução (run/stream).
+
+Delega responsabilidades específicas para módulos especializados:
+- usage_parser: parsing de token usage
+- response_processor: extração de texto, search results, annotations
+- session_manager: gerenciamento de sessões MAF
 """
 
-import asyncio
-from copy import deepcopy
-from pathlib import Path
-from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
+import logging
+from typing import Any, AsyncGenerator, Dict, List
 
-from src.agent.client import create_openai_client
-from src.agent.skill_loader import get_always_apply_rules, get_skill_content
+from src.agent.client import create_maf_client
+from src.agent.response_processor import (
+    build_annotations,
+    clean_text,
+    extract_search_results,
+    extract_text,
+    merge_search_results,
+    requires_rag_guardrail,
+)
+from src.agent.session_manager import get_session_manager
+from src.agent.skill_loader import get_skill_content
 from src.agent.skill_router import classify
 from src.agent.tools import (
     clear_plotly_html,
     clear_search_results,
-    execute_tool_call,
     get_collected_plotly_html,
     get_collected_search_results,
     get_tools_for_skills,
 )
-from src.core.settings import get_settings
+from src.agent.usage_parser import extract_usage
+
+logger = logging.getLogger(__name__)
 
 
 class AgentRuntime:
     """
-    Runtime for a single LLM agent with dynamic rules/skills and function calling.
+    Runtime para o agente único com rules/skills dinâmicas e function calling.
+
+    O agente é recriado por chamada com as instruções e tools corretas para
+    as skills classificadas, pois o MAF vincula tools/instructions na criação.
     """
 
-    _conversations: Dict[str, List[Dict[str, Any]]] = {}
-    _lock = asyncio.Lock()
+    def __init__(self) -> None:
+        self._client = create_maf_client()
+        self._session_manager = get_session_manager()
 
-    def __init__(self):
-        self.settings = get_settings()
-        self.client = create_openai_client()
-        self._agent_dir = Path(__file__).resolve().parent
+    # ------------------------------------------------------------------
+    # Construção do agente
+    # ------------------------------------------------------------------
 
-    def _build_system_prompt(self, skills: List[str]) -> str:
+    @staticmethod
+    def _build_system_prompt(skills: List[str]) -> str:
+        """Monta o system prompt combinando base + skills selecionadas."""
         base = get_skill_content("base") or ""
-        always = get_always_apply_rules()
         parts = [base] if base else []
         for skill_name in skills:
             content = get_skill_content(skill_name)
@@ -44,183 +61,95 @@ class AgentRuntime:
                 parts.append(content)
         return "\n\n".join(parts)
 
-    async def _get_thread_history(self, thread_id: str) -> List[Dict[str, Any]]:
-        async with self._lock:
-            return deepcopy(self._conversations.get(thread_id, []))
-
-    async def _append_thread_messages(self, thread_id: str, messages: List[Dict[str, str]]) -> None:
-        async with self._lock:
-            if thread_id not in self._conversations:
-                self._conversations[thread_id] = []
-            self._conversations[thread_id].extend(messages)
-            # Keep context bounded.
-            self._conversations[thread_id] = self._conversations[thread_id][-20:]
-
-    @staticmethod
-    def _usage_as_dict(usage: Any) -> Dict[str, int]:
-        if not usage:
-            return {"input_token_count": 0, "output_token_count": 0, "total_token_count": 0}
-        prompt = int(getattr(usage, "prompt_tokens", 0) or 0)
-        completion = int(getattr(usage, "completion_tokens", 0) or 0)
-        total = int(getattr(usage, "total_tokens", 0) or 0)
-        if total == 0:
-            total = prompt + completion
-        return {
-            "input_token_count": prompt,
-            "output_token_count": completion,
-            "total_token_count": total,
+    def _create_agent(self, system_prompt: str, tools: List[Any]) -> Any:
+        """Cria uma instância do agente MAF com prompt e tools."""
+        tool_names = [
+            getattr(t, "__name__", None) or getattr(t, "name", "?") for t in (tools or [])
+        ]
+        logger.info("[AGENT] Creating agent with %d tools: %s", len(tool_names), tool_names)
+        kwargs: Dict[str, Any] = {
+            "name": "Ultra",
+            "instructions": system_prompt,
+            "default_options": {"truncation": "auto"},
         }
+        if tools:
+            kwargs["tools"] = tools
+        return self._client.as_agent(**kwargs)
 
-    @staticmethod
-    def _sum_usage(current: Dict[str, int], increment: Dict[str, int]) -> Dict[str, int]:
-        return {
-            "input_token_count": current.get("input_token_count", 0)
-            + increment.get("input_token_count", 0),
-            "output_token_count": current.get("output_token_count", 0)
-            + increment.get("output_token_count", 0),
-            "total_token_count": current.get("total_token_count", 0)
-            + increment.get("total_token_count", 0),
-        }
+    # ------------------------------------------------------------------
+    # Preparação comum (run e stream)
+    # ------------------------------------------------------------------
 
-    @staticmethod
-    def _build_annotations(search_results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        annotations: List[Dict[str, Any]] = []
-        seen_titles = set()
-        for item in search_results:
-            title = (item.get("title") or "").strip()
-            if not title or title in seen_titles:
-                continue
-            seen_titles.add(title)
-            content_text = (item.get("content") or "").strip()
-            snippet = content_text[:200] + "..." if len(content_text) > 200 else content_text
-            annotations.append(
-                {
-                    "type": "file_citation",
-                    "title": title,
-                    "url": None,
-                    "file_id": None,
-                    "snippet": snippet,
-                    "start_index": None,
-                    "end_index": None,
-                }
-            )
-        return annotations
-
-    async def _run_with_tools(
-        self, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]]
-    ) -> Tuple[str, Dict[str, int]]:
-        total_usage = {"input_token_count": 0, "output_token_count": 0, "total_token_count": 0}
-        max_turns = 12
-
-        for turn in range(max_turns):
-            response = await self.client.chat.completions.create(
-                model=self.settings.azure_openai_deployment_name,
-                messages=messages,
-                tools=tools or None,
-                tool_choice="auto" if tools else None,
-            )
-
-            total_usage = self._sum_usage(total_usage, self._usage_as_dict(response.usage))
-            message = response.choices[0].message
-            tool_calls = message.tool_calls or []
-
-            if not tool_calls:
-                return (message.content or "").strip(), total_usage
-
-            messages.append(
-                {
-                    "role": "assistant",
-                    "content": message.content or "",
-                    "tool_calls": [
-                        {
-                            "id": tc.id,
-                            "type": "function",
-                            "function": {
-                                "name": tc.function.name,
-                                "arguments": tc.function.arguments,
-                            },
-                        }
-                        for tc in tool_calls
-                    ],
-                }
-            )
-
-            for tc in tool_calls:
-                result_json = execute_tool_call(tc.function.name, tc.function.arguments)
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tc.id,
-                        "name": tc.function.name,
-                        "content": result_json,
-                    }
-                )
-
-        # Última tentativa: forçar resposta sem tools para sintetizar o que já foi obtido
-        import logging
-
-        _logger = logging.getLogger(__name__)
-        try:
-            final_messages = messages + [
-                {
-                    "role": "user",
-                    "content": "IMPORTANTE: Não chame nenhuma ferramenta. Com base nos resultados já obtidos acima, forneça a resposta final ao usuário de forma objetiva. Resuma os dados e conclusões.",
-                }
-            ]
-            response = await self.client.chat.completions.create(
-                model=self.settings.azure_openai_deployment_name,
-                messages=final_messages,
-                tools=tools or None,
-                tool_choice="auto" if tools else None,
-            )
-            total_usage = self._sum_usage(total_usage, self._usage_as_dict(response.usage))
-            msg = response.choices[0].message
-            # Se mesmo assim veio tool_call, ignorar e extrair content
-            final = (msg.content or "").strip()
-            if final:
-                return final, total_usage
-            _logger.warning("Forced final turn returned empty content")
-        except Exception as exc:  # pylint: disable=broad-exception-caught
-            _logger.error("Forced final turn failed: %s", exc)
-
-        return (
-            "Não foi possível concluir a resposta após múltiplas chamadas de ferramenta.",
-            total_usage,
-        )
-
-    async def run(self, message: str, thread_id: str) -> Dict[str, Any]:
+    async def _prepare(self, message: str, thread_id: str) -> Dict[str, Any]:
         """
-        Runs one turn and returns the final response payload.
+        Prepara a execução: classifica skills, carrega tools, cria agente e sessão.
+
+        Retorna dict com agent, session, tools, skills para uso no run/stream.
         """
         clear_search_results()
         clear_plotly_html()
 
         skills, _ = classify(message)
+        logger.info("[RUN] skills=%s thread_id=%s message=%s", skills, thread_id, message[:80])
+
         tools = get_tools_for_skills(skills)
         system_prompt = self._build_system_prompt(skills)
-        thread_history = await self._get_thread_history(thread_id)
+        agent = self._create_agent(system_prompt, tools)
+        session = await self._session_manager.get_or_create(thread_id, agent)
 
-        messages: List[Dict[str, Any]] = [{"role": "system", "content": system_prompt}]
-        messages.extend(thread_history)
-        messages.append({"role": "user", "content": message})
+        return {"agent": agent, "session": session, "tools": tools, "skills": skills}
 
-        final_text, usage_dict = await self._run_with_tools(messages=messages, tools=tools)
+    # ------------------------------------------------------------------
+    # Montagem do resultado final
+    # ------------------------------------------------------------------
 
-        # Se caiu no fallback de erro mas temos gráfico ou busca, usar mensagem amigável
-        fallback_msg = "Não foi possível concluir a resposta após múltiplas chamadas de ferramenta."
-        if final_text == fallback_msg:
-            if get_collected_plotly_html():
-                final_text = "A análise foi concluída. Segue o gráfico abaixo."
-            elif get_collected_search_results():
-                final_text = "A busca foi concluída. Seguem os resultados encontrados."
+    @staticmethod
+    def _resolve_final_text(text: str, tools: List[Any], search_results: List[Dict[str, Any]]) -> str:
+        """Determina o texto final, aplicando fallbacks e RAG guardrail."""
+        is_rag = requires_rag_guardrail(tools)
 
-        await self._append_thread_messages(
-            thread_id=thread_id,
-            messages=[
-                {"role": "user", "content": message},
-                {"role": "assistant", "content": final_text},
-            ],
+        if is_rag and not search_results:
+            return (
+                "Não posso responder com segurança, pois não encontrei evidências "
+                "suficientes na base RAG disponível."
+            )
+
+        if text:
+            return text
+
+        if get_collected_plotly_html():
+            return "A análise foi concluída. Segue o gráfico abaixo."
+        if search_results:
+            return "A busca foi concluída. Seguem os resultados encontrados."
+
+        return "Não foi possível concluir a resposta."
+
+    @staticmethod
+    def _collect_search_results(response: Any) -> List[Dict[str, Any]]:
+        """Coleta e mescla search results do ContextVar e da resposta."""
+        return merge_search_results(
+            get_collected_search_results(),
+            extract_search_results(response),
         )
+
+    # ------------------------------------------------------------------
+    # Execução síncrona
+    # ------------------------------------------------------------------
+
+    async def run(self, message: str, thread_id: str) -> Dict[str, Any]:
+        """Executa um turno e retorna o payload final."""
+        ctx = await self._prepare(message, thread_id)
+
+        response = await ctx["agent"].run(message, session=ctx["session"])
+
+        final_text = clean_text(extract_text(response))
+        usage_dict = extract_usage(response)
+        search_results = self._collect_search_results(response)
+
+        logger.info("[RUN] text_len=%d usage=%s", len(final_text), usage_dict)
+
+        final_text = self._resolve_final_text(final_text, ctx["tools"], search_results)
+        self._session_manager.increment_turn(thread_id)
 
         return {
             "role": "assistant",
@@ -228,26 +157,64 @@ class AgentRuntime:
             "text": final_text,
             "thread_id": thread_id,
             "usage": usage_dict,
-            "annotations": self._build_annotations(get_collected_search_results()),
+            "annotations": build_annotations(search_results),
             "html_content": (get_collected_plotly_html() or [None])[0],
         }
+
+    # ------------------------------------------------------------------
+    # Execução com streaming (SSE)
+    # ------------------------------------------------------------------
 
     async def stream(
         self, message: str, thread_id: str
     ) -> AsyncGenerator[Dict[str, Any], None]:
-        """
-        Streams events using the same response format expected by SSE route.
-        """
-        result = await self.run(message=message, thread_id=thread_id)
+        """Streams events no formato esperado pela rota SSE."""
         yield {"event": "thread_id", "data": {"thread_id": thread_id}}
-        yield {"event": "author", "data": {"author_name": result["author_name"]}}
+        yield {"event": "author", "data": {"author_name": "Ultra"}}
 
-        text = result["text"] or ""
-        chunk_size = 30
-        for i in range(0, len(text), chunk_size):
-            yield {"event": "chunk", "data": {"text": text[i : i + chunk_size]}}
+        ctx = await self._prepare(message, thread_id)
 
-        usage = result.get("usage") or {}
+        streamed_parts: List[str] = []
+        response_stream = ctx["agent"].run(message, session=ctx["session"], stream=True)
+
+        async for update in response_stream:
+            update_text = getattr(update, "text", "") or ""
+            if update_text:
+                streamed_parts.append(update_text)
+
+        final_response = await response_stream.get_final_response()
+        final_text = clean_text(extract_text(final_response))
+        usage = extract_usage(final_response)
+        search_results = self._collect_search_results(final_response)
+
+        # Texto principal
+        is_rag = requires_rag_guardrail(ctx["tools"])
+        if is_rag and not search_results:
+            yield {
+                "event": "chunk",
+                "data": {
+                    "text": (
+                        "Não posso responder com segurança, pois não encontrei evidências "
+                        "suficientes na base RAG disponível."
+                    )
+                },
+            }
+        elif final_text:
+            yield {"event": "chunk", "data": {"text": final_text}}
+        elif streamed_parts:
+            yield {"event": "chunk", "data": {"text": "".join(streamed_parts)}}
+        elif get_collected_plotly_html():
+            yield {
+                "event": "chunk",
+                "data": {"text": "A análise foi concluída. Segue o gráfico abaixo."},
+            }
+        elif search_results:
+            yield {
+                "event": "chunk",
+                "data": {"text": "A busca foi concluída. Seguem os resultados encontrados."},
+            }
+
+        # Usage
         yield {
             "event": "usage",
             "data": {
@@ -257,12 +224,16 @@ class AgentRuntime:
             },
         }
 
-        annotations = result.get("annotations") or []
+        # Annotations
+        annotations = build_annotations(search_results)
         if annotations:
             yield {"event": "annotations", "data": {"annotations": annotations}}
 
-        html_content = result.get("html_content")
+        # HTML (charts)
+        html_content = (get_collected_plotly_html() or [None])[0]
         if html_content:
             yield {"event": "html_content", "data": {"html": html_content}}
+
+        self._session_manager.increment_turn(thread_id)
 
         yield {"event": "done", "data": {}}

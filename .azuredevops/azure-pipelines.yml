@@ -12,8 +12,8 @@ variables:
   - group: dev-agent
 
 stages:
-- stage: Lint
-  displayName: "Code Quality Check"
+- stage: Validate
+  displayName: "Lint & Tests"
   condition: eq(variables['Build.Reason'], 'PullRequest')
   jobs:
   - job: PylintCheck
@@ -36,6 +36,10 @@ stages:
     - script: |
         pylint src/ --rcfile=.pylintrc --fail-under=8.0
       displayName: "Run Pylint (min score: 8.0)"
+
+    - script: |
+        python -m pytest tests/ -v --tb=short
+      displayName: "Run Tests (pytest)"
 
 - stage: Build
   displayName: "Build Agent Image"

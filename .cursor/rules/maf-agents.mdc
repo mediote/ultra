@@ -4,12 +4,12 @@ globs: src/agent/**/*
 alwaysApply: false
 ---
 
-# Agente Único (Azure OpenAI SDK)
+# Agente Único (Microsoft Agent Framework)
 
 ## Runtime
 
 - Runtime principal: `src/agent/agent.py` (`AgentRuntime`)
-- Client: `src/agent/client.py` (`AsyncAzureOpenAI`)
+- Client: `src/agent/client.py` (`AzureOpenAIResponsesClient`)
 - Classificação de domínio: `src/agent/skill_router.py`
 - Prompt final: `rules/base.md` + skills selecionadas
 
@@ -17,23 +17,29 @@ alwaysApply: false
 # Padrão de execução
 skills, _ = classify(message)
 tools = get_tools_for_skills(skills)
-response = await client.chat.completions.create(
-    model=deployment_name,
-    messages=messages,
+response = await agent.run(
+    message,
+    session=session,
     tools=tools or None,
-    tool_choice="auto" if tools else None,
+    instructions=system_prompt,
 )
 ```
 
 ## Function Calling
 
-- Definições em `src/agent/tools/registry.py` (`TOOL_DEFINITIONS`)
-- Execução via `execute_tool_call(name, arguments_json)`
-- Loop de ferramentas em `AgentRuntime._run_with_tools()`
+- Definições em `src/agent/tools/registry.py` com `@tool`
+- Execução e loop de ferramentas são geridos automaticamente pelo MAF
+- O runtime apenas seleciona ferramentas por skill e chama `agent.run()`
 
 ## Tools
 
-- Não usar `@tool` do agent_framework
-- Definir ferramentas no schema OpenAI (`type=function`)
+- Use `@tool` do `agent_framework` para expor function tools
+- Mantenha os nomes das tools estáveis (ex: `ragssma`, `query_databricks_sql`)
 - Estado via `ContextVar` (thread-safe para async)
 - Nunca usar variáveis globais mutáveis sem isolamento por contexto
+
+## Sessões e Contexto
+
+- Use sessões do MAF (`agent.create_session()`) para memória multi-turn
+- Mapeie `thread_id` da API para sessão do MAF
+- Não reimplemente histórico manual com listas globais

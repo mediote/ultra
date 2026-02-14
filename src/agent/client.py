@@ -1,33 +1,30 @@
 """
-Azure OpenAI client factory for the single-agent runtime.
+Microsoft Agent Framework client factory for the single-agent runtime.
 """
 
-from openai import AsyncAzureOpenAI
-from azure.identity import DefaultAzureCredential, get_bearer_token_provider
+from agent_framework.azure import AzureOpenAIResponsesClient
+from azure.identity import DefaultAzureCredential
 
 from src.core.settings import get_settings
 
 
-def create_openai_client() -> AsyncAzureOpenAI:
+def create_maf_client() -> AzureOpenAIResponsesClient:
     """
-    Creates an AsyncAzureOpenAI client using API key or Azure AD credentials.
+    Creates an AzureOpenAIResponsesClient using API key or Azure credentials.
     """
     settings = get_settings()
 
     if settings.azure_openai_api_key:
-        return AsyncAzureOpenAI(
-            azure_endpoint=settings.azure_openai_endpoint,
+        return AzureOpenAIResponsesClient(
+            endpoint=settings.azure_openai_endpoint,
+            deployment_name=settings.azure_openai_deployment_name,
             api_key=settings.azure_openai_api_key,
-            api_version=settings.azure_openai_api_version or "2024-02-01",
+            api_version=settings.azure_openai_api_version or "2024-10-21",
         )
 
-    credential = DefaultAzureCredential()
-    token_provider = get_bearer_token_provider(
-        credential,
-        "https://cognitiveservices.azure.com/.default",
-    )
-    return AsyncAzureOpenAI(
-        azure_endpoint=settings.azure_openai_endpoint,
-        azure_ad_token_provider=token_provider,
-        api_version=settings.azure_openai_api_version or "2024-02-01",
+    return AzureOpenAIResponsesClient(
+        endpoint=settings.azure_openai_endpoint,
+        deployment_name=settings.azure_openai_deployment_name,
+        credential=DefaultAzureCredential(),
+        api_version=settings.azure_openai_api_version or "2024-10-21",
     )

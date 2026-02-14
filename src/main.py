@@ -4,15 +4,35 @@ Aplicação FastAPI principal
 
 import logging
 
+from agent_framework.observability import configure_otel_providers
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.core.settings import get_settings
 from src.routes import agent_workflow
 
 # Configura logging
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
+logger = logging.getLogger(__name__)
+
+
+def _configure_observability() -> None:
+    """Configura observabilidade do MAF quando habilitada por variáveis de ambiente."""
+    settings = get_settings()
+    enabled_values = {"true", "1", "yes", "on", "enabled"}
+    enabled = str(settings.enable_otel or "").strip().lower() in enabled_values or str(
+        settings.enable_instrumentation or ""
+    ).strip().lower() in enabled_values
+    if not enabled:
+        return
+
+    configure_otel_providers()
+    logger.info("OpenTelemetry do Agent Framework habilitado")
+
+
+_configure_observability()
 
 # Cria a aplicação FastAPI
 app = FastAPI(
