@@ -1,0 +1,31 @@
+---
+description: Segurança, autenticação e variáveis sensíveis
+globs: src/core/**/*.py
+alwaysApply: false
+---
+
+# Segurança e Autenticação
+
+## Auth Dual
+
+1. **API Key**: Header `X-API-Key` → valida contra `API_KEY` env var
+2. **JWT Bearer**: Header `Authorization: Bearer <token>` → valida via JWKS do Entra ID
+
+Dependency: `Depends(require_auth)` em rotas protegidas.
+
+## Variáveis Sensíveis
+
+NUNCA commitar em código:
+- `AZURE_OPENAI_API_KEY`
+- `AZURE_SEARCH_API_KEY`
+- `DATABRICKS_ACCESS_TOKEN`
+- `API_KEY`
+
+Use `.env` local + variáveis de ambiente em produção.
+
+## Padrões
+
+- `DefaultAzureCredential` para Azure OpenAI (preferível a API keys)
+- `AUTH_ENABLED=false` apenas em desenvolvimento
+- Databricks SQL: queries read-only (`SELECT`, `DESCRIBE`, `SHOW`)
+- Validação JWT: audience, expiration, issuer via JWKS

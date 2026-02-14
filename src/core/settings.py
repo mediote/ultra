@@ -35,6 +35,17 @@ class Settings(BaseSettings):
     azure_search_api_key: str = Field(..., alias="AZURE_SEARCH_API_KEY")
     azure_search_top_k: int = Field(default=5, alias="AZURE_SEARCH_TOP_K")
 
+    # Databricks SQL Warehouse
+    databricks_server_hostname: Optional[str] = Field(
+        default=None, alias="DATABRICKS_SERVER_HOSTNAME"
+    )
+    databricks_http_path: Optional[str] = Field(
+        default=None, alias="DATABRICKS_HTTP_PATH"
+    )
+    databricks_access_token: Optional[str] = Field(
+        default=None, alias="DATABRICKS_ACCESS_TOKEN"
+    )
+
     # Authentication
     auth_enabled: bool = Field(default=False, alias="AUTH_ENABLED")
     api_key: Optional[str] = Field(default=None, alias="API_KEY")
@@ -53,6 +64,11 @@ class Settings(BaseSettings):
     entra_tenant_id: Optional[str] = Field(default=None, alias="ENTRA_TENANT_ID")
     entra_client_id: Optional[str] = Field(default=None, alias="ENTRA_CLIENT_ID")
     entra_audience: Optional[str] = Field(default=None, alias="ENTRA_AUDIENCE")
+
+    # OpenTelemetry Configuration (opcional)
+    enable_otel: Optional[str] = Field(default=None, alias="ENABLE_OTEL")
+    enable_instrumentation: Optional[str] = Field(default=None, alias="ENABLE_INSTRUMENTATION")
+    enable_console_exporters: Optional[str] = Field(default=None, alias="ENABLE_CONSOLE_EXPORTERS")
 
     # Root path (volta 1 nível: core -> src)
     base_dir: Path = Path(__file__).resolve().parent.parent

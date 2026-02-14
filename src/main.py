@@ -7,7 +7,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.routes import groupchat_workflow
+from src.routes import agent_workflow
 
 # Configura logging
 logging.basicConfig(
@@ -22,9 +22,9 @@ app = FastAPI(
 
     ## Funcionalidades
 
-    * **Workflow de Orquestração**: Sistema de Agent_Orquestrador que roteia perguntas para agentes especializados
-    * **Agentes Especializados**: SSMA, ESG, Jurídico, SNOW e GMO
-    * **RAG (Retrieval-Augmented Generation)**: Agentes SSMA, ESG, Jurídico e GMO consultam base de conhecimento corporativa
+    * **Agente Único com Skills Dinâmicas**: Classificação por domínio e carregamento de skills em tempo de execução
+    * **Domínios Especializados**: SSMA, ESG, Jurídico, SNOW, GMO e Volume/Margem
+    * **RAG (Retrieval-Augmented Generation)**: Integração com Azure AI Search por domínio
     * **Conversas Multi-turn**: Suporte a conversas contínuas através de threads
 
     ## Autenticação
@@ -42,12 +42,13 @@ app = FastAPI(
 
     ## Agentes Disponíveis
 
-    * **Agent_Orquestrador**: Orquestrador que direciona perguntas
-    * **SSMA**: Segurança, Saúde e Meio Ambiente (com RAG)
-    * **ESG**: Environmental, Social and Governance (com RAG)
-    * **Jurídico**: Questões legais e contratuais (com RAG)
+    * **Ultra**: Agente principal com roteamento por skill
+    * **SSMA**: Segurança, Saúde e Meio Ambiente (RAG)
+    * **ESG**: Environmental, Social and Governance (RAG)
+    * **Jurídico**: Questões legais e contratuais (RAG)
     * **SNOW**: ServiceNow e processos de TI
-    * **GMO**: Gestão de Mudanças Organizacionais (com RAG)
+    * **GMO**: Gestão de Mudanças Organizacionais (RAG)
+    * **Volume/Margem**: Inteligência comercial (Databricks + Plotly)
     """,
     version="1.0.0",
     contact={
@@ -100,4 +101,4 @@ async def health_check():
 
 
 # Registra as rotas
-app.include_router(groupchat_workflow.router)
+app.include_router(agent_workflow.router)

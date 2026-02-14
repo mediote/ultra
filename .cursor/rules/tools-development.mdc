@@ -1,0 +1,51 @@
+---
+description: Padrões para criação e manutenção de tools dos agentes
+globs: src/agent/tools/**/*.py
+alwaysApply: false
+---
+
+# Desenvolvimento de Tools
+
+## Estrutura
+
+Tools ficam em `src/agent/tools/`. As definições para function calling ficam em `registry.py`.
+
+## Padrão de Implementação
+
+```python
+from contextvars import ContextVar
+
+# ContextVar para coletar resultados (thread-safe)
+my_results_var: ContextVar[list] = ContextVar("my_results", default=[])
+
+def my_tool(param: str) -> dict:
+    """Descrição clara do que a tool faz.
+    
+    Args:
+        param: Descrição do parâmetro
+    """
+    result = do_something(param)
+    
+    # Armazena resultado no ContextVar
+    results = my_results_var.get([])
+    results.append(result)
+    my_results_var.set(results)
+    
+    return {"success": True, "result": result}
+```
+
+## Regras
+
+- Use `ContextVar` para estado (NUNCA globais mutáveis)
+- Ferramentas podem ser sync ou async conforme necessidade de I/O
+- Descrição e schema devem estar em `TOOL_DEFINITIONS`
+- Retorne JSON serializável
+- Trate erros e retorne mensagem útil, não stacktrace
+
+## Tools Existentes
+
+| Tool | Arquivo | Uso |
+|------|---------|-----|
+| search | `search.py` | RAG via Azure AI Search |
+| databricks | `databricks.py` | Queries SQL (read-only) |
+| charts | `charts.py` | Gráficos interativos |

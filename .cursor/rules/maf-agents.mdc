@@ -1,0 +1,39 @@
+---
+description: Agente único - runtime, skill router e function calling
+globs: src/agent/**/*
+alwaysApply: false
+---
+
+# Agente Único (Azure OpenAI SDK)
+
+## Runtime
+
+- Runtime principal: `src/agent/agent.py` (`AgentRuntime`)
+- Client: `src/agent/client.py` (`AsyncAzureOpenAI`)
+- Classificação de domínio: `src/agent/skill_router.py`
+- Prompt final: `rules/base.md` + skills selecionadas
+
+```python
+# Padrão de execução
+skills, _ = classify(message)
+tools = get_tools_for_skills(skills)
+response = await client.chat.completions.create(
+    model=deployment_name,
+    messages=messages,
+    tools=tools or None,
+    tool_choice="auto" if tools else None,
+)
+```
+
+## Function Calling
+
+- Definições em `src/agent/tools/registry.py` (`TOOL_DEFINITIONS`)
+- Execução via `execute_tool_call(name, arguments_json)`
+- Loop de ferramentas em `AgentRuntime._run_with_tools()`
+
+## Tools
+
+- Não usar `@tool` do agent_framework
+- Definir ferramentas no schema OpenAI (`type=function`)
+- Estado via `ContextVar` (thread-safe para async)
+- Nunca usar variáveis globais mutáveis sem isolamento por contexto

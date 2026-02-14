@@ -6,7 +6,6 @@ azure-search-documents
 openai
 pydantic
 pydantic-settings
-agent-framework
 python-dotenv
 fastapi
 uvicorn[standard]
@@ -15,3 +14,6 @@ streamlit
 python-jose[cryptography]
 python-multipart
 httpx
+databricks-sql-connector
+plotly
+pandas

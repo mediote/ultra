@@ -1,0 +1,62 @@
+---
+description: Padrões Python e FastAPI do projeto
+globs: src/**/*.py
+alwaysApply: false
+---
+
+# Python e FastAPI
+
+## Estilo
+
+- Python 3.12+, type hints obrigatórios em funções públicas
+- Funções async para I/O (endpoints, chamadas Azure, DB)
+- Docstrings em português para funções públicas
+- Logging: `logger = logging.getLogger(__name__)`
+
+## Imports (ordem)
+
+```python
+# 1. stdlib
+import logging
+from typing import Optional
+
+# 2. third-party
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+# 3. local
+from src.core.settings import get_settings
+from src.core.auth import require_auth
+```
+
+## FastAPI
+
+- Rotas em `src/routes/`, cada arquivo = 1 router
+- Use `APIRouter(prefix="/...", tags=["..."])`
+- Auth: `Depends(require_auth)` em rotas protegidas
+- Schemas em `src/schemas/schemas.py`
+- Erros: `HTTPException(status_code=..., detail="...")`
+
+## Pydantic
+
+```python
+# ✅ Correto
+class WorkflowRequest(BaseModel):
+    message: str
+    thread_id: Optional[str] = None
+
+# ❌ Evitar dicts soltos como request/response
+```
+
+## Error Handling
+
+```python
+# ✅ Correto
+try:
+    result = await some_operation()
+except SpecificError as e:
+    logger.error("Falha na operação: %s", e)
+    raise HTTPException(status_code=500, detail=str(e))
+
+# ❌ Evitar except genérico sem log
+```
