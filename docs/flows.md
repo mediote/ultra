@@ -63,6 +63,9 @@ A API e iniciada por `src/main.py` e usa `AGENT_CONFIG` para selecionar o YAML:
 
 Se `AGENT_CONFIG` nao for informado, o padrao e `group_chat_workflow.yaml`.
 
+Em modo API conversacional, a config do flow e fixa por instancia do servico
+(definida no startup) e **nao** e recebida por request.
+
 Rotas principais:
 - `GET /health`
 - `POST /workflow/run`

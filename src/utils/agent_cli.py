@@ -2,8 +2,14 @@
 
 import asyncio
 import argparse
+import sys
+from pathlib import Path
 
 from agent_framework import AgentResponseUpdate
+
+SRC_DIR = Path(__file__).resolve().parents[1]
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
 from services.agents.agent import load_agents
 from services.workflows.group_chat_workflow import build_workflow
