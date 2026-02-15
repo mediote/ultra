@@ -23,7 +23,7 @@ class AuthConfig:
     """Configuração de autenticação"""
 
     def __init__(self):
-        from src.core.settings import Settings
+        from core.settings import Settings
 
         settings = Settings()
 

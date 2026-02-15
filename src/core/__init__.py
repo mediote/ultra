@@ -2,6 +2,6 @@
 Core module for settings and configuration
 """
 
-from src.core.settings import Settings, get_settings
+from core.settings import Settings, get_settings
 
 __all__ = ["Settings", "get_settings"]

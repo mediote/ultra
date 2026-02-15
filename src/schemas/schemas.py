@@ -30,6 +30,15 @@ class WorkflowRequest(BaseModel):
         ),
         example="user_abc123-def456-ghi789",
     )
+    config: Optional[str] = Field(
+        None,
+        description=(
+            "Nome do arquivo de configuracao em src/flows (opcional). "
+            "Exemplo: group_chat_workflow.yaml ou ssma.yaml. "
+            "Se nao informado, usa a configuracao padrao da API."
+        ),
+        example="group_chat_workflow.yaml",
+    )
 
     model_config = {
         "json_schema_extra": {
@@ -40,6 +49,7 @@ class WorkflowRequest(BaseModel):
                 ),
                 "author_name": "João Silva",
                 "thread_id": None,
+                "config": "group_chat_workflow.yaml",
             }
         }
     }

@@ -1,13 +1,13 @@
 # Configuracao de Flows
 
-Este projeto usa arquivos YAML em `flows/` para definir como os agentes serao carregados e executados.
+Este projeto usa arquivos YAML em `src/flows/` para definir como os agentes sao carregados e executados.
 
 ## Local dos arquivos
 
-- Todos os arquivos de execucao ficam em `flows/`.
+- Todos os arquivos de execucao ficam em `src/flows/`.
 - Exemplos:
-  - `flows/group_chat_workflow.yaml`
-  - `flows/ssma.yaml`
+  - `src/flows/group_chat_workflow.yaml`
+  - `src/flows/ssma.yaml`
 
 ## Formatos suportados
 
@@ -26,7 +26,7 @@ agents:
   - nome: Agent_Orquestrador
     descricao: Agente de triagem que direciona perguntas ao especialista mais adequado.
     tools: []
-    prompt: prompts/orchestrator.md
+    prompt: prompts/hubdemandas/orchestrator.md
 ```
 
 Campos importantes:
@@ -46,7 +46,7 @@ agents:
       - rag:
           rag_name: ragssma
           top_k: 5
-    prompt: prompts/ssma.md
+    prompt: prompts/hubdemandas/ssma.md
 ```
 
 Nesse formato:
@@ -54,18 +54,32 @@ Nesse formato:
 - Com apenas 1 agente e sem `workflow`, o runtime assume `type: single`.
 - O agente unico vira o `start_agent` implicitamente.
 
-## Uso na CLI
+## Execucao via FastAPI
 
-Voce pode passar caminho completo ou apenas o nome do arquivo em `flows/`.
+A API e iniciada por `src/main.py` e usa `AGENT_CONFIG` para selecionar o YAML:
+
+- `AGENT_CONFIG=group_chat_workflow.yaml uvicorn src.main:app --host 0.0.0.0 --port 8000`
+- `AGENT_CONFIG=ssma.yaml uvicorn src.main:app --host 0.0.0.0 --port 8000`
+
+Se `AGENT_CONFIG` nao for informado, o padrao e `group_chat_workflow.yaml`.
+
+Rotas principais:
+- `GET /health`
+- `POST /workflow/run`
+- `POST /workflow/run/stream`
+
+## Uso na CLI e DevUI
+
+Voce pode passar caminho completo ou apenas o nome do arquivo em `src/flows/`.
 
 Exemplos:
-- `python3 main.py --config group_chat_workflow.yaml`
-- `python3 main.py --config ssma.yaml`
-- `python3 devui.py --config group_chat_workflow.yaml`
-- `python3 devui.py --config ssma.yaml`
-- `python3 devui.py --config group_chat_workflow.yaml --instrumentation`
+- `PYTHONPATH=src python src/utils/agent_cli.py --config group_chat_workflow.yaml`
+- `PYTHONPATH=src python src/utils/agent_cli.py --config ssma.yaml`
+- `PYTHONPATH=src python src/utils/devui.py --config group_chat_workflow.yaml`
+- `PYTHONPATH=src python src/utils/devui.py --config ssma.yaml`
+- `PYTHONPATH=src python src/utils/devui.py --config group_chat_workflow.yaml --instrumentation`
 
-No `devui.py`, o argumento opcional `--instrumentation` habilita telemetria no DevUI
+No `src/utils/devui.py`, o argumento opcional `--instrumentation` habilita telemetria no DevUI
 (`serve(..., instrumentation_enabled=True)`), permitindo visualizar dados em `Traces`.
 
 ## Regras de arquitetura relacionadas
@@ -73,3 +87,4 @@ No `devui.py`, o argumento opcional `--instrumentation` habilita telemetria no D
 - Agentes sao sempre declarativos (YAML), nunca classes Python.
 - O binding de RAG por agente e fixo no YAML (`rag_name`, `top_k`).
 - O prompt nao escolhe ferramenta nem indice.
+- A camada FastAPI em `src/routes/` apenas adapta HTTP para a logica existente em `src/services/`.

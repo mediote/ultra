@@ -17,6 +17,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 # Copy application code (prompts já está dentro de src/)
 COPY src/ ./src/
+ENV PYTHONPATH=/app/src
 
 # Create non-root user for security
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
