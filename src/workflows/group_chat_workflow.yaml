@@ -1,0 +1,53 @@
+workflow:
+  name: HubWorkflow
+  type: groupchat
+  max_rounds: 10
+  start_agent: Agent_Orquestrador
+
+agents:
+  - nome: Agent_Orquestrador
+    descricao: Agente de triagem que direciona perguntas ao especialista mais adequado.
+    tools: []
+    prompt: prompts/hubdemandas/orchestrator.md
+
+  - nome: Agent_Hub
+    descricao: Atende perguntas gerais, saudações e funcionamento do Hub.
+    tools: []
+    prompt: prompts/hubdemandas/geral.md
+
+  - nome: Agente_SSMA
+    descricao: Especialista em Segurança, Saúde e Meio Ambiente.
+    tools:
+      - rag:
+          rag_name: ragssma
+          top_k: 5
+    prompt: prompts/hubdemandas/ssma.md
+
+  - nome: Agente_ESG
+    descricao: Especialista em Sustentabilidade e Responsabilidade Social.
+    tools:
+      - rag:
+          rag_name: ragsustentabilidade
+          top_k: 5
+    prompt: prompts/hubdemandas/esg.md
+
+  - nome: Agente_Juridico
+    descricao: Especialista em assuntos legais e regulatórios.
+    tools:
+      - rag:
+          rag_name: ragjuridico
+          top_k: 5
+    prompt: prompts/hubdemandas/juridico.md
+
+  - nome: Agente_SNOW
+    descricao: Especialista em ServiceNow e processos de TI.
+    tools: []
+    prompt: prompts/hubdemandas/snow.md
+
+  - nome: Agente_GMO
+    descricao: Especialista em Gestão de Mudanças Organizacionais.
+    tools:
+      - rag:
+          rag_name: raggmo
+          top_k: 5
+    prompt: prompts/hubdemandas/gmo.md

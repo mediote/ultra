@@ -1,0 +1,253 @@
+---
+description: Regras obrigatórias de estrutura, arquitetura e padrões do projeto. Framework Python é o Microsoft Agent Framework (agent_framework). Configurações declarativas ficam em flows/.
+alwaysApply: true
+---
+
+# Regras — Estrutura e Arquitetura do Projeto
+
+Utilize exclusivamente o MCP microsoft-learn como fonte de informações sobre o framework. Não baseie respostas em fontes não oficiais.
+Framework: **Microsoft Agent Framework** (`agent_framework` / `pip install agent-framework`).
+Model client: **sempre usar `AzureOpenAIResponsesClient`** de `agent_framework.azure`.
+Qualquer sugestão, refatoração ou código gerado **DEVE respeitar integralmente estas regras**.
+
+---
+
+## 1. Estrutura do Projeto (OBRIGATÓRIA)
+
+A estrutura do projeto **DEVE** seguir exatamente o padrão abaixo:
+
+```text
+project-root/
+├── prompts/
+│   └── *.md
+│
+├── tools/
+│   └── rag.py
+│
+├── services/
+│   ├── agents/
+│   │   └── agent.py
+│   │
+│   └── workflows/
+│       ├── __init__.py
+│       └── group_chat_workflow.py
+│
+├── flows/
+│   ├── group_chat_workflow.yaml
+│   └── ssma.yaml
+│
+├── docs/
+│   └── flows.md
+│
+├── main.py
+└── devui.py
+```
+
+- `prompts/` contém arquivos `.md` de prompt (um por agente).
+- `flows/` contém arquivos `.yaml` de configuração declarativa (um por flow).
+- `docs/` contém documentação do projeto (ver `docs/flows.md` para formatos de execução).
+
+---
+
+## 2. Responsabilidade por Camada
+
+### `prompts/`
+- Contém **apenas textos de prompt** (`.md`)
+- Prompts são **estáticos e declarativos**
+- Não conter lógica de negócio
+- Não conter código
+- Não referenciar ferramentas, RAGs, índices ou infraestrutura
+- Não tomar decisões de roteamento
+
+---
+
+### `tools/`
+- Contém **capacidades reutilizáveis e stateless**
+- Deve existir **apenas uma tool de RAG** (`rag.py`)
+- Não criar tools específicas por domínio (ex: `rag_ssma.py`)
+- Não conter lógica de workflow ou roteamento
+- Não conter prompts
+
+---
+
+### `flows/*.yaml`
+- Arquivos de **configuração declarativa** de execução
+- Há dois formatos suportados:
+
+  **Formato 1 — Workflow + agents (multi-agente)**
+  Contém bloco `workflow` e bloco `agents`:
+  ```yaml
+  workflow:
+    name: HubWorkflow
+    type: groupchat
+    max_rounds: 10
+    start_agent: Agent_Orquestrador
+
+  agents:
+    - nome: Agent_Orquestrador
+      descricao: Agente de triagem.
+      tools: []
+      prompt: prompts/orchestrator.md
+    - nome: Agente_SSMA
+      descricao: Especialista em SSMA.
+      tools:
+        - rag:
+            rag_name: ragssma
+            top_k: 5
+      prompt: prompts/ssma.md
+  ```
+
+  **Formato 2 — Agents-only (agente único)**
+  Contém apenas bloco `agents` com 1 agente:
+  ```yaml
+  agents:
+    - nome: Agente_SSMA
+      descricao: Especialista em SSMA.
+      tools:
+        - rag:
+            rag_name: ragssma
+            top_k: 5
+      prompt: prompts/ssma.md
+  ```
+
+- Define:
+  - tipo de execução (`workflow.type`) quando aplicável
+  - agente inicial (`workflow.start_agent`) quando aplicável
+  - lista de agentes
+  - prompts utilizados
+  - tools permitidas por agente
+  - configuração fixa de tools por agente
+- Não conter código Python
+- Não conter lógica de execução
+- Não conter detalhes de infraestrutura
+
+> **Agentes são dados, não código.**
+
+---
+
+### `services/agents/agent.py`
+- Atua como **fábrica / bootstrap de agentes**
+- Função principal: `load_agents(config_path) -> (dict[str, Agent], dict)`
+  - Retorna **todos** os agentes carregados (dict nome -> Agent) e o `workflow_config` normalizado
+- Responsável por:
+  - carregar e validar arquivo em `flows/*.yaml`
+  - associar prompts aos agentes
+  - injetar tools com configuração fixa por agente
+- **Resolução de caminho** (ordem de prioridade):
+  1. `PROJECT_ROOT / config_path` (caminho relativo à raiz)
+  2. `FLOWS_DIR / config_path` (nome curto, ex: `ssma.yaml`)
+  3. Erro `FileNotFoundError` se nenhum existir
+- **Inferência automática** quando bloco `workflow` está ausente:
+  - 1 agente → `type: single`, `start_agent` = esse agente
+  - N agentes → `type: groupchat`, `start_agent` = primeiro agente da lista
+- Não conter lógica de workflow
+- Não conter roteamento
+- Não executar tools diretamente
+- Não conter prompts inline
+
+---
+
+### `services/workflows/`
+- Contém **toda a lógica de orquestração**
+- `build_workflow(config_path)` monta o GroupChat a partir do YAML
+- Responsável por:
+  - fluxo da conversa
+  - handoff entre agentes
+  - seleção de estratégia de workflow
+  - controle do ciclo de execução
+- Deve ser **agnóstico a domínios**
+- Não hardcodear nomes de agentes
+- Não conter prompts
+
+---
+
+### `main.py` e `devui.py` (Entrypoints)
+- Ambos aceitam `--config <arquivo>` via argparse (default: `group_chat_workflow.yaml`)
+- O caminho é resolvido por `load_agents()` (ver regras acima)
+- **Roteamento por `workflow_config["type"]`**:
+  - `single` → executa `agent.run()` diretamente (sem workflow)
+  - `groupchat` → monta workflow via `build_workflow()` e executa `workflow.run()`
+- `devui.py` passa `entities=[agent]` ou `entities=[workflow]` para `serve()`
+- Não conter lógica de negócio
+- Não conter definição de agentes
+
+---
+
+## 3. Regra de Agentes Declarativos (ESTRITA)
+
+- Agentes **devem ser definidos exclusivamente em `flows/*.yaml`**
+- Não criar agentes como classes Python
+- Não duplicar definição de agentes em código
+- Para adicionar um novo agente:
+  1. Criar um novo prompt em `prompts/`
+  2. Adicionar a entrada correspondente em um arquivo de `flows/`
+  3. **Não alterar código existente**
+
+---
+
+## 4. Regra da Tool de RAG (CRÍTICA)
+
+### Tool Única
+
+- Deve existir **apenas uma** tool de RAG: `tools/rag.py`
+- Interface obrigatória:
+  ```text
+  rag(rag_name, query, top_k)
+  ```
+
+---
+
+### Binding por Agente
+
+- Cada agente pode usar a tool `rag` com **configuração fixa**
+- A configuração (`rag_name`, `top_k`) deve ser definida em `flows/*.yaml`
+- O agente não escolhe qual RAG usar
+- O prompt não pode definir `rag_name`
+- `rag_name` deve ser **injetado pelo sistema**
+
+---
+
+## 5. Configuração de Execução
+
+- Tipos de execução **atualmente suportados**: `groupchat` e `single`.
+- Para workflows multi-agente, o tipo deve ser definido no YAML:
+  ```yaml
+  workflow:
+    type: groupchat
+  ```
+- Para execução de **agente único**, o bloco `workflow` é **opcional** quando o arquivo tem apenas 1 agente.
+- Quando `workflow` estiver ausente:
+  - 1 agente → runtime assume `type: single`
+  - N agentes → runtime assume `type: groupchat`
+- Novos tipos de execução podem ser adicionados no futuro **sem alterar prompts ou agentes**.
+- Workflows não devem assumir topologia fixa de agentes.
+
+---
+
+## 6. Padrões Proibidos
+
+- Tools específicas por domínio
+- Agentes implementados em Python
+- Lógica de negócio em prompts
+- Seleção de tools dentro de prompts
+- Hardcode de agentes no workflow
+- Múltiplas implementações de RAG
+- Usar qualquer model client que não seja `AzureOpenAIResponsesClient`
+
+---
+
+## 7. Princípio Arquitetural
+
+> **YAML define capacidades e restrições**
+> **Python define comportamento** (via `agent_framework`)
+> **Prompts definem intenção**
+
+Se uma alteração violar essa separação, **não implemente**. Explique o motivo e proponha uma alternativa compatível.
+
+---
+
+## 8. Documentação
+
+- A documentação do projeto fica em `docs/`.
+- `docs/flows.md` descreve os formatos de configuração em `flows/`, uso da CLI e regras de arquitetura relacionadas.
+- Ao alterar formatos de YAML, entrypoints ou regras de execução, **atualizar `docs/flows.md`** correspondentemente.

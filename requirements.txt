@@ -1,0 +1,5 @@
+agent-framework==1.0.0b260212
+python-dotenv==1.2.1
+PyYAML==6.0.3
+azure-core
+azure-search-documents

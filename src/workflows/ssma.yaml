@@ -1,0 +1,8 @@
+agents:
+  - nome: Agente_SSMA
+    descricao: Especialista em Seguranca, Saude e Meio Ambiente.
+    tools:
+      - rag:
+          rag_name: ragssma
+          top_k: 5
+    prompt: prompts/hubdemandas/ssma.md
