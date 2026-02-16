@@ -2,7 +2,7 @@
 
 from agent_framework.orchestrations import GroupChatBuilder
 
-from services.agents.agent import load_agents
+from services.agents.loader import load_agents
 
 
 def _build_termination_condition(participant_names: set[str]):

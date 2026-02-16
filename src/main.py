@@ -18,9 +18,9 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from core.settings import get_settings
-from routes import agent_workflow
-from services.agents.agent import load_agents
-from services.workflows.group_chat_workflow import build_workflow
+from routes import workflow
+from services.agents.loader import load_agents
+from services.workflows.builder import build_workflow
 
 # Configura logging
 logging.basicConfig(
@@ -184,4 +184,4 @@ async def health_check():
 
 
 # Registra as rotas
-app.include_router(agent_workflow.router)
+app.include_router(workflow.router)

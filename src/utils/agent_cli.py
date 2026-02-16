@@ -11,8 +11,8 @@ SRC_DIR = Path(__file__).resolve().parents[1]
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from services.agents.agent import load_agents
-from services.workflows.group_chat_workflow import build_workflow
+from services.agents.loader import load_agents
+from services.workflows.builder import build_workflow
 
 
 def _parse_args():
