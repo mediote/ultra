@@ -1,4 +1,4 @@
-"""Service de processamento de respostas do runner (sync e stream)."""
+"""Servico principal de execucao e normalizacao de respostas (sync e stream)."""
 
 from dataclasses import dataclass
 from typing import Any, AsyncGenerator, Optional

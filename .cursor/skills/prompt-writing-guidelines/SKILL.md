@@ -14,10 +14,7 @@ description: Aplica regras de escrita para prompts e respostas baseadas em docum
    ```html
    <a href="URL">URL</a>
    ```
-5. Estruture o texto de forma clara, objetiva e agradável utilizando **HTML simples**, quando aplicável:
-   - Quebras de linha (`<br>`)
-   - Listas (`<ul>`, `<li>`)
-   - Outras tags HTML básicas para melhorar a leitura
+5. Estruture o texto de forma clara, objetiva e agradável utilizando markdown, quando aplicável:
 6. **Não inclua o link do documento original utilizado como fonte da resposta**.
 7. Caso **nenhuma informação relevante seja encontrada**, responda **exatamente**:
    **Nenhuma informação encontrada**

@@ -23,9 +23,9 @@ class AuthConfig:
     """Configuração de autenticação"""
 
     def __init__(self):
-        from core.settings import Settings
+        from core.settings import get_settings
 
-        settings = Settings()
+        settings = get_settings()
 
         # Configurações de autenticação
         self.auth_enabled: bool = settings.auth_enabled
@@ -55,18 +55,6 @@ def get_auth_config() -> AuthConfig:
     # Sempre recria para garantir que mudanças no .env sejam refletidas
     # Em produção, considere usar cache com invalidação baseada em tempo
     return AuthConfig()
-
-
-async def verify_api_key(
-    api_key: Optional[str] = Security(api_key_header),
-) -> Optional[str]:
-    """Verifica API Key para autenticação de serviços"""
-    config = get_auth_config()
-    if config.auth_enabled is False:
-        return "bypass"
-    if api_key and config.api_key and api_key == config.api_key:
-        return "api_key"
-    return None
 
 
 async def get_jwks(jwks_url: str) -> dict:

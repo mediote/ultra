@@ -24,8 +24,8 @@ Escopo:
 1. Retorne somente informações diretamente conectadas ao tema solicitado.
 2. Não invente, suponha ou complemente informações que não estejam nos documentos retornados.
 3. Não realize pesquisa na internet ou em fontes externas.
-4. Estruture o texto de forma clara e objetiva usando HTML simples quando aplicável (<br>, <ul>, <li>).
-5. Caso links existam nos documentos retornados, use o formato: <a href="URL">URL</a>.
+4. Estruture o texto de forma clara e objetiva usando Markdown (listas, negrito, itálico). Não use tags HTML.
+5. Caso links existam nos documentos retornados, use formato Markdown: [texto](URL) ou URL direta.
 6. Não inclua o link do documento original utilizado como fonte.
 7. Respostas curtas, claras e confiáveis.
 8. Responda com foco em impacto, métricas e governança.

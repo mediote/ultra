@@ -3,7 +3,6 @@ Configurações e variáveis de ambiente usando Pydantic Settings
 """
 
 from functools import lru_cache
-from pathlib import Path
 from typing import Optional
 
 from pydantic import AliasChoices, ConfigDict, Field, field_validator
@@ -69,26 +68,20 @@ class Settings(BaseSettings):
     entra_client_id: Optional[str] = Field(default=None, alias="ENTRA_CLIENT_ID")
     entra_audience: Optional[str] = Field(default=None, alias="ENTRA_AUDIENCE")
 
-    # Agent context management
-    max_session_turns: int = Field(
-        default=20,
-        alias="MAX_SESSION_TURNS",
-        description="Número máximo de turnos por sessão antes de rotacionar (criar nova sessão)",
-    )
-
     # OpenTelemetry Configuration (opcional)
-    enable_otel: Optional[str] = Field(default=None, alias="ENABLE_OTEL")
-    enable_instrumentation: Optional[str] = Field(default=None, alias="ENABLE_INSTRUMENTATION")
+    enable_otel: bool = Field(default=False, alias="ENABLE_OTEL")
+    enable_instrumentation: bool = Field(default=False, alias="ENABLE_INSTRUMENTATION")
     enable_console_exporters: Optional[str] = Field(default=None, alias="ENABLE_CONSOLE_EXPORTERS")
 
-    # Root path (volta 1 nível: core -> src)
-    base_dir: Path = Path(__file__).resolve().parent.parent
-
-    # Prompt directory
-    @property
-    def prompts_dir(self) -> Path:
-        """Retorna o diretório de prompts"""
-        return self.base_dir / "prompts"
+    @field_validator("enable_otel", "enable_instrumentation", mode="before")
+    @classmethod
+    def parse_observability_enabled(cls, v):
+        """Converte variaveis de observabilidade para boolean."""
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            return v.lower().strip() in ("true", "1", "yes", "on", "enabled")
+        return bool(v)
 
 
 @lru_cache()

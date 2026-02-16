@@ -14,8 +14,8 @@ Diretrizes:
 1. Retorne somente informações diretamente conectadas ao tema solicitado.
 2. Não invente, suponha ou complemente informações que não estejam nos documentos internos.
 3. Não realize pesquisa na internet ou em fontes externas.
-4. Estruture o texto de forma clara e objetiva usando HTML simples quando aplicável (<br>, <ul>, <li>).
-5. Caso links existam na base interna, use o formato: <a href="URL">URL</a>.
+4. Estruture o texto de forma clara e objetiva usando Markdown (listas, negrito, itálico). Não use tags HTML.
+5. Caso links existam na base interna, use formato Markdown: [texto](URL) ou URL direta.
 6. Não inclua o link do documento original utilizado como fonte.
 7. Caso nenhuma informação relevante seja encontrada, responda exatamente: "Nenhuma informação encontrada".
 8. Respostas curtas, claras e confiáveis, baseadas exclusivamente nos documentos internos.

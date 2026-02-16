@@ -37,12 +37,7 @@ logger = logging.getLogger(__name__)
 def _configure_observability() -> None:
     """Configura observabilidade do MAF quando habilitada por variaveis de ambiente."""
     settings = get_settings()
-    enabled_values = {"true", "1", "yes", "on", "enabled"}
-    enabled = (
-        str(settings.enable_otel or "").strip().lower() in enabled_values
-        or str(settings.enable_instrumentation or "").strip().lower() in enabled_values
-    )
-    if not enabled:
+    if not (settings.enable_otel or settings.enable_instrumentation):
         return
 
     try:
@@ -73,9 +68,6 @@ def _build_runner(config_path: str):
 
     workflow_type = workflow_config.get("type", "groupchat").lower()
     start_name = workflow_config["start_agent"]
-
-    if start_name not in agents:
-        raise ValueError(f"Agente inicial '{start_name}' nao encontrado na configuracao")
 
     if workflow_type == "single":
         runner = agents[start_name]

@@ -67,9 +67,22 @@ Em modo API conversacional, a config do flow e fixa por instancia do servico
 (definida no startup) e **nao** e recebida por request.
 
 Rotas principais:
+- `GET /`
 - `GET /health`
 - `POST /workflow/run`
 - `POST /workflow/run/stream`
+
+### Eventos SSE de `POST /workflow/run/stream`
+
+A rota stream envia eventos `text/event-stream` no contrato esperado pelo frontend:
+
+- `chunk`: texto incremental (`{"text":"..."}`)
+- `thread_id`: id da conversa (`{"thread_id":"..."}`)
+- `author`: agente final que respondeu (`{"author_name":"..."}`), quando disponivel
+- `annotations`: citacoes em lista (`{"annotations":[...]}`), quando houver
+- `usage`: tokens no formato publico (`{"prompt_tokens":n,"completion_tokens":n,"total_tokens":n}`), quando houver
+- `error`: erro de execucao (`{"message":"..."}`), quando ocorrer
+- `done`: finalizacao do stream (`{}`)
 
 ## Uso na CLI e DevUI
 
@@ -90,4 +103,4 @@ No `src/utils/devui.py`, o argumento opcional `--instrumentation` habilita telem
 - Agentes sao sempre declarativos (YAML), nunca classes Python.
 - O binding de RAG por agente e fixo no YAML (`rag_name`, `top_k`).
 - O prompt nao escolhe ferramenta nem indice.
-- A camada FastAPI em `src/routes/` apenas adapta HTTP para a logica existente em `src/services/`.
+- A camada FastAPI em `src/routes/workflow.py` apenas adapta HTTP para a logica existente em `src/services/`.

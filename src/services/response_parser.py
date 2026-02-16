@@ -137,43 +137,6 @@ def extract_search_results(response: Any) -> List[Dict[str, Any]]:
     return chunks
 
 
-def merge_search_results(
-    primary: List[Dict[str, Any]], secondary: List[Dict[str, Any]]
-) -> List[Dict[str, Any]]:
-    """Mescla duas listas de search results removendo duplicatas por (title, content)."""
-    merged: List[Dict[str, Any]] = []
-    seen: set[tuple[str, str]] = set()
-    for item in [*(primary or []), *(secondary or [])]:
-        title = (item.get("title") or "").strip()
-        content = (item.get("content") or "").strip()
-        if not title or not content:
-            continue
-        key = (title, content)
-        if key in seen:
-            continue
-        seen.add(key)
-        merged.append({"title": title, "content": content})
-    return merged
-
-
-# ---------------------------------------------------------------------------
-# RAG guardrail
-# ---------------------------------------------------------------------------
-
-
-def requires_rag_guardrail(tools: List[Any]) -> bool:
-    """Verifica se alguma tool é de RAG (nome começa com 'rag')."""
-    for tool_fn in tools or []:
-        tool_name = (
-            getattr(tool_fn, "__name__", "")
-            or getattr(tool_fn, "name", "")
-            or str(tool_fn)
-        ).lower()
-        if tool_name.startswith("rag"):
-            return True
-    return False
-
-
 # ---------------------------------------------------------------------------
 # Annotations (citações)
 # ---------------------------------------------------------------------------

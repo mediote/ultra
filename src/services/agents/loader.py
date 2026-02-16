@@ -90,14 +90,11 @@ def load_agents(config_path: str | Path | None = None):
 
     start_name = raw_workflow.get("start_agent")
     if not start_name:
-        if workflow_type == "single":
-            if len(agents_list) != 1:
-                raise ValueError(
-                    "workflow.start_agent e obrigatorio quando type=single e ha mais de um agente"
-                )
-            start_name = agents_list[0]["nome"]
-        else:
-            start_name = agents_list[0]["nome"]
+        if workflow_type == "single" and len(agents_list) != 1:
+            raise ValueError(
+                "workflow.start_agent e obrigatorio quando type=single e ha mais de um agente"
+            )
+        start_name = agents_list[0]["nome"]
 
     workflow_config = dict(raw_workflow)
     workflow_config["type"] = workflow_type

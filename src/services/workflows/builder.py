@@ -1,4 +1,4 @@
-"""Monta o workflow a partir dos agentes declarativos e configuracao do YAML."""
+"""Builder de workflows em `services/workflows` a partir de agentes declarativos."""
 
 from agent_framework.orchestrations import GroupChatBuilder
 
@@ -32,9 +32,6 @@ def build_workflow(config_path=None):
     """Constroi o workflow GroupChat usando arquivo declarativo em flows/."""
     agents, workflow_config = load_agents(config_path=config_path)
     start_name = workflow_config["start_agent"]
-
-    if start_name not in agents:
-        raise ValueError(f"Agente inicial '{start_name}' nao encontrado na configuracao")
 
     manager_agent = agents[start_name]
     participants = [agent for name, agent in agents.items() if name != start_name]
