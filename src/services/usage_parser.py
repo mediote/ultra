@@ -54,10 +54,25 @@ def _get_first_int(source: Any, keys: List[str]) -> int:
     return 0
 
 
-def _usage_as_dict(usage_obj: Any) -> Dict[str, int]:
-    """Normaliza um objeto de usage para o formato padrão."""
+def _usage_as_dict(
+    usage_obj: Any,
+    _seen: set | None = None,
+) -> Dict[str, int]:
+    """Normaliza um objeto de usage para o formato padrão.
+
+    Protegido contra referências circulares via *_seen*.
+    """
     if not usage_obj:
         return usage_zero()
+
+    if _seen is None:
+        _seen = set()
+
+    obj_id = id(usage_obj)
+    if not isinstance(usage_obj, (dict, str, int, float, bool)):
+        if obj_id in _seen:
+            return usage_zero()
+        _seen.add(obj_id)
 
     input_tokens = _get_first_int(
         usage_obj,
@@ -87,7 +102,7 @@ def _usage_as_dict(usage_obj: Any) -> Dict[str, int]:
     for candidate in nested_candidates:
         if not candidate:
             continue
-        nested = _usage_as_dict(candidate)
+        nested = _usage_as_dict(candidate, _seen)
         input_tokens = input_tokens or nested["input_token_count"]
         output_tokens = output_tokens or nested["output_token_count"]
         total_tokens = total_tokens or nested["total_token_count"]

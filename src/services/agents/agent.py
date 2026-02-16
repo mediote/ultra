@@ -54,18 +54,6 @@ def _resolve_tools(agent_name: str, tool_configs: list) -> list:
     return tools
 
 
-def _build_participants_block(
-    current_agent: str, start_name: str, agents_list: list[dict]
-) -> str:
-    """Gera bloco de texto com a lista de participantes (exclui o proprio agente e o manager)."""
-    lines = [
-        f"- `{item['nome']}`: {item['descricao']}"
-        for item in agents_list
-        if item["nome"] != current_agent and item["nome"] != start_name
-    ]
-    return "\n".join(lines)
-
-
 def load_agents(config_path: str | Path | None = None):
     """Carrega agentes e retorna (agents_dict, workflow_config)."""
     load_dotenv(override=False)
@@ -121,8 +109,6 @@ def load_agents(config_path: str | Path | None = None):
     for item in agents_list:
         name = item["nome"]
         prompt = (PROJECT_ROOT / item["prompt"]).read_text().strip()
-        participants_block = _build_participants_block(name, start_name, agents_list)
-        prompt = prompt.replace("{participants}", participants_block)
         tools = _resolve_tools(name, item.get("tools") or [])
 
         loaded_agents[name] = Agent(

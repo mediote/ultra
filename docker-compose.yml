@@ -8,6 +8,8 @@ services:
       - .env
     environment:
       - PYTHONUNBUFFERED=1
+      - OTEL_SDK_DISABLED=true
+      - AGENT_FRAMEWORK_DISABLE_TELEMETRY=true
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]

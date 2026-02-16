@@ -68,14 +68,33 @@ def _parse_json_string(value: Any) -> Any:
         return None
 
 
-def _collect_chunks_from_any(value: Any, output: List[Dict[str, Any]]) -> None:
-    """Coleta chunks de search results recursivamente de qualquer estrutura."""
-    if value is None:
+def _collect_chunks_from_any(
+    value: Any,
+    output: List[Dict[str, Any]],
+    _depth: int = 0,
+    _seen: set | None = None,
+) -> None:
+    """Coleta chunks de search results recursivamente de qualquer estrutura.
+
+    Protegido contra referências circulares (via *_seen*) e profundidade
+    excessiva (via *_depth*).  Limite conservador de 20 níveis.
+    """
+    _MAX_DEPTH = 20
+    if _depth > _MAX_DEPTH or value is None:
         return
+
+    if _seen is None:
+        _seen = set()
+
+    obj_id = id(value)
+    if not isinstance(value, (str, int, float, bool)):
+        if obj_id in _seen:
+            return
+        _seen.add(obj_id)
 
     parsed = _parse_json_string(value)
     if parsed is not None:
-        _collect_chunks_from_any(parsed, output)
+        _collect_chunks_from_any(parsed, output, _depth + 1, _seen)
         return
 
     if isinstance(value, dict):
@@ -89,24 +108,24 @@ def _collect_chunks_from_any(value: Any, output: List[Dict[str, Any]]) -> None:
             output.append({"title": title, "content": text.strip()})
 
         for nested_value in value.values():
-            _collect_chunks_from_any(nested_value, output)
+            _collect_chunks_from_any(nested_value, output, _depth + 1, _seen)
         return
 
     if isinstance(value, list):
         for item in value:
-            _collect_chunks_from_any(item, output)
+            _collect_chunks_from_any(item, output, _depth + 1, _seen)
         return
 
     if hasattr(value, "model_dump"):
         try:
-            _collect_chunks_from_any(value.model_dump(), output)
+            _collect_chunks_from_any(value.model_dump(), output, _depth + 1, _seen)
         except Exception:
             pass
         return
 
     if hasattr(value, "__dict__"):
         try:
-            _collect_chunks_from_any(dict(value.__dict__), output)
+            _collect_chunks_from_any(dict(value.__dict__), output, _depth + 1, _seen)
         except Exception:
             pass
 
